@@ -1,0 +1,177 @@
+/* LayerGryph Chore Chart: this app's components. Flat: outlines, no shadows. Colours only from tokens (themes/*.css). */
+body{background:var(--bg1);color:var(--ink)}
+.wrap{padding-bottom:calc(110px + var(--safe-b))}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(14px + var(--safe-t)) 2px 6px}
+.top h1{font-size:28px;font-weight:800;margin:0;line-height:1.1}
+.top .sub{font-size:14px;color:var(--sub);margin-top:2px}
+.sec{font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--sub);margin:22px 2px 8px;display:flex;justify-content:space-between;align-items:center}
+.sec a,.sec button{font-size:13px;letter-spacing:0;text-transform:none;color:var(--accent);font-weight:700}
+.card{box-shadow:none;border-radius:18px}
+.btn{box-shadow:none}
+.btn.primary{background:var(--btn);color:var(--btn-ink)}
+:root[data-theme="dark"] .btn.primary{background:var(--btn);color:var(--btn-ink)}
+.btn.slim{padding:11px 14px;width:auto;margin:0;font-size:15px}
+.money{font-variant-numeric:tabular-nums;font-weight:800}
+.muted{color:var(--sub)}
+
+/* avatars */
+.av{width:40px;height:40px;border-radius:50%;display:inline-grid;place-items:center;font-weight:800;font-size:17px;flex:none;border:var(--ow) solid var(--ink)}
+.av.lg{width:64px;height:64px;font-size:26px}
+
+/* payday band */
+.payday{border-radius:18px;padding:14px;background:var(--card);border:2px solid var(--owed);margin-top:10px}
+.payday .t{font-weight:800;font-size:17px;display:flex;gap:8px;align-items:center}
+.payrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.payrow:first-of-type{border-top:0}
+.payrow .nm{flex:1;font-weight:700}
+.owed{background:var(--owed);color:var(--owed-ink);border-radius:999px;padding:5px 11px;font-weight:800;font-size:15px;white-space:nowrap}
+.paidchip{background:var(--paid);color:var(--paid-ink);border-radius:999px;padding:5px 11px;font-weight:800;font-size:14px}
+
+/* waiting for OK */
+.waitbox{border:2px dashed var(--wait-line);background:var(--wait-bg);border-radius:18px;padding:12px 14px;margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}
+.waitbox .tx{min-width:0}
+.waitbox .wbtns{grid-column:1/-1;display:flex;gap:8px}
+.waitbox .wbtns .btn{flex:1}
+.kwait{display:flex;align-items:center;gap:10px;margin:0 14px 12px;padding:9px 12px;border:2px dashed var(--wait-line);background:var(--wait-bg);border-radius:14px;font-weight:700;font-size:14px}
+.kwait span{flex:1}
+.kwait .btn{padding:8px 12px;font-size:14px}
+.waitbox b{display:block}
+
+/* chore rows + tick buttons */
+.crow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);min-height:56px}
+.crow:last-child{border-bottom:0}
+.crow .ic{font-size:22px;width:28px;text-align:center}
+.crow .nm{flex:1;font-weight:650;line-height:1.25}
+.crow .nm small{display:block;color:var(--sub);font-weight:500;font-size:13px}
+.tick{width:44px;height:44px;border-radius:50%;border:2px dashed var(--nd-line);display:grid;place-items:center;flex:none;background:transparent}
+.tick svg{width:22px;height:22px;opacity:0}
+.tick.ok{background:var(--paid);border:2px solid var(--paid);color:var(--paid-ink)}
+.tick.ok svg{opacity:1}
+.tick.wait{background:var(--wait-bg);border:2px dashed var(--wait-line);color:var(--ink)}
+.tick.wait svg{opacity:1}
+
+/* kid cards (structure B) */
+.kcard{border-radius:22px;background:var(--card);margin-top:12px;overflow:hidden}
+.kcard .khead{display:flex;align-items:center;gap:12px;padding:14px}
+.kcard .kname{font-size:22px;font-weight:800;flex:1;line-height:1.1}
+.kcard .kname small{display:block;font-size:13px;font-weight:600;color:var(--sub);font-family:var(--font);letter-spacing:0;margin-top:3px}
+.kcard .chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px}
+.cchip{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:8px 12px 8px 9px;font-weight:700;font-size:14px;border:2px dashed var(--nd-line);background:transparent;color:var(--ink)}
+.cchip.ok{border:2px solid var(--paid);background:var(--paid);color:var(--paid-ink)}
+.cchip.wait{border:2px dashed var(--wait-line);background:var(--wait-bg)}
+.kcard .kfoot{display:flex;gap:8px;padding:0 14px 14px}
+.kcard .kfoot .btn{margin:0;padding:11px;font-size:14px;border:2px solid var(--line)}
+.ring{width:52px;height:52px;flex:none;position:relative}
+.ring svg{width:52px;height:52px;transform:rotate(-90deg)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;font-weight:800}
+
+/* kid page */
+.kidhead{border-radius:22px;padding:16px;display:flex;gap:14px;align-items:center;margin-top:8px}
+.kidhead h1{margin:0;font-size:26px;font-weight:800;color:inherit}
+.kidhead .meta{font-size:14px;font-weight:600}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.pill{background:var(--card);border-radius:18px;padding:12px 14px}
+.pill .k{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.pill .v{font-size:26px;font-weight:800;margin-top:4px;font-variant-numeric:tabular-nums}
+.pill .l{font-size:13px;color:var(--sub);margin-top:2px}
+.jars{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.jar{border-radius:16px;padding:12px 10px;text-align:center}
+.jar span{display:block;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
+.jar b{display:block;font-size:20px;margin-top:4px;font-variant-numeric:tabular-nums}
+.jar.save{background:var(--save);color:var(--save-ink)}
+.jar.spend{background:var(--spend);color:var(--spend-ink);outline:2px solid var(--ink);outline-offset:-2px}
+.jar.give{background:var(--give);color:var(--give-ink)}
+.goal{margin-top:10px;padding:12px 14px}
+.bar{height:12px;border-radius:999px;background:color-mix(in srgb,var(--ink) 12%,var(--card));overflow:hidden;margin-top:8px;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--save)}
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.acts button{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:10px 4px;font-size:12.5px;font-weight:700;display:grid;gap:4px;justify-items:center}
+.acts button span{font-size:20px}
+
+/* money list */
+.mrow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mrow .tx{flex:1;min-width:0}
+.mrow .tx b{display:block;font-weight:700}
+.mrow .tx small{color:var(--sub);font-size:13px}
+.amt{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amt.plus{color:var(--paid)}
+.amt.minus{color:var(--owed)}
+
+/* kid mode: the phone handed to a kid */
+.kidmode{position:fixed;inset:0;z-index:50;background:var(--kc);color:var(--kci);display:flex;flex-direction:column;padding:calc(18px + var(--safe-t)) 18px calc(18px + var(--safe-b))}
+.kidmode h1{font-size:34px;margin:6px 0 2px;font-family:"Arial Black","Segoe UI Black",var(--font)}
+.kidmode .hint{font-size:16px;font-weight:600}
+.kidmode .list{flex:1;overflow:auto;margin-top:16px;display:grid;gap:12px;align-content:start}
+.kbig{display:flex;align-items:center;gap:14px;background:var(--card);color:var(--ink);border-radius:20px;padding:16px;border:3px solid var(--ink);font-size:20px;font-weight:800;text-align:left}
+.kbig .ic{font-size:30px}
+.kbig .nm{flex:1}
+.kbig .tick{width:54px;height:54px}
+.kbig.done{opacity:.95}
+.kidmode .give{margin-top:12px;background:var(--ink);color:var(--card);border-radius:18px;padding:16px;font-size:18px;font-weight:800}
+.cheer{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.6);font-size:64px;opacity:0;pointer-events:none;z-index:60;transition:all .35s ease}
+.cheer.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+/* sheets */
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opts .chip.on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.daypick{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.daypick button{padding:10px 0;border-radius:12px;border:2px solid var(--line);font-weight:800;background:var(--card)}
+.daypick button.on{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
+.big-amt{font-size:40px;font-weight:800;text-align:center;margin:6px 0;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:var(--sub);line-height:1.4}
+.why{font-size:13px;color:var(--sub);margin-top:4px}
+.empty{padding:26px 16px;text-align:center;color:var(--sub)}
+nav#tabs{box-shadow:none;border-top:1px solid var(--line)}
+#fab{background:var(--btn);color:var(--btn-ink);box-shadow:none}
+.toast button{color:var(--btn-ink);background:var(--btn);border-radius:10px;padding:8px 12px;min-height:44px;text-decoration:underline}
+
+@media print{
+  nav#tabs,#layer,.top .noprint{display:none!important}
+  body{background:#fff;color:#000}
+}
+
+.sheet h2{font-size:20px;font-weight:700;margin:2px 0 10px}
+.cons{padding:14px}
+.consrow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}
+.consrow span{flex:1}
+.cbars{position:relative;display:flex;align-items:flex-end;gap:8px;height:120px}
+.cb{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+.cb i{display:block;border-radius:6px 6px 3px 3px;background:var(--nd-line)}
+.cb.hit i{background:var(--paid)}
+.cb.now i{opacity:.5}
+.cb span{font-size:11px;color:var(--sub);text-align:center;height:18px;line-height:18px;font-weight:600}
+.tline{position:absolute;left:0;right:0;height:0;border-top:2px dashed var(--ink);pointer-events:none}
+
+/* ---------- Bento layout (only in the Bento look). Spec: _research/Bento layout research 2026-12-02.md ---------- */
+.kc,.tlabel{display:none}
+:root[data-skin="bento"]{--gap:12px;--r:20px;--pad:14px;--r-in:max(0px,calc(var(--r) - var(--pad)));--r-cell:10px;--tile-line:var(--ow) solid var(--line)}
+[data-skin="bento"] .bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gap);margin-top:10px}
+[data-skin="bento"] .bento>*{grid-column:span 12;margin:0;min-width:0}
+[data-skin="bento"] .stat,[data-skin="bento"] .jars,[data-skin="bento"] .acts{display:contents}
+[data-skin="bento"] .kidhead{grid-column:span 7;grid-row:span 2;border-radius:var(--r);display:grid;grid-template-columns:1fr auto;align-content:space-between;gap:8px;border:var(--tile-line)}
+[data-skin="bento"] .kidhead>.av{grid-column:1}
+[data-skin="bento"] .kidhead>div{grid-column:1/-1;grid-row:2}
+[data-skin="bento"] .kidhead>.ring{grid-column:2;grid-row:1}
+[data-skin="bento"] .pill{grid-column:span 5;border-radius:var(--r);border:var(--tile-line)}
+[data-skin="bento"] .pill .v{font-size:clamp(20px,6.2vw,26px)}
+[data-skin="bento"] .bento>.btn.primary{border-radius:var(--r);min-height:52px}
+[data-skin="bento"] .jar{grid-column:span 4;border-radius:var(--r);min-height:76px;outline:0;border:var(--ow) solid var(--fill-line,var(--line))}
+[data-skin="bento"] .goal,[data-skin="bento"] .cons{border-radius:var(--r);border:var(--tile-line)}
+[data-skin="bento"] .bar,[data-skin="bento"] .cb i{border-radius:var(--r-in)}
+[data-skin="bento"] .tlabel{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);margin-bottom:10px}
+[data-skin="bento"] .bento+.sec,[data-skin="bento"] .bento .sec{margin-top:18px}
+[data-skin="bento"] .acts button{grid-column:span 3;min-height:72px;border-radius:var(--r);border:var(--ow) solid var(--nd-line)}
+[data-skin="bento"] .payday{border-radius:var(--r);border:calc(var(--ow) + 1px) solid var(--owed)}
+[data-skin="bento"] .kcard{border-radius:var(--r);border:var(--tile-line);display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px}
+[data-skin="bento"] .kcard .khead,[data-skin="bento"] .kcard .chips,[data-skin="bento"] .kcard .kwait,[data-skin="bento"] .kcard .kfoot{grid-column:1/-1;padding:4px;margin:0}
+[data-skin="bento"] .kcard .kname small{display:none}
+[data-skin="bento"] .kc{display:block;background:var(--soft);border-radius:var(--r-cell);padding:10px 12px}
+[data-skin="bento"] .kc span{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+[data-skin="bento"] .kc b{display:block;font-size:22px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+[data-skin="bento"] .cchip{min-height:44px}
+[data-skin="bento"] .kwait,[data-skin="bento"] .kfoot .btn{border-radius:var(--r-cell)}
+[data-skin="bento"] .card{border-radius:var(--r)}
+[data-skin="bento"] .bento>.sec{display:none}
+[data-skin="bento"] .pill .l{font-size:12.5px;overflow-wrap:anywhere}
+.waitbox .muted,.kwait span{color:var(--ink)}
