@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '6';
+  const APP_BUILD = '7';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -27,7 +27,16 @@
   const C = id => state.chores.find(c => c.id === id);
   const kidColor = k => `var(--k${(k.color || 0) % 8})`;
   const inkOn = k => `var(--k${(k.color || 0) % 8}i)`;   // each look sets the readable text colour for every kid colour, light and dark
-  const av = (k, cls = '') => `<span class="av ${cls}" style="background:${kidColor(k)};color:${inkOn(k)}" aria-hidden="true">${esc(k.name.slice(0, 1).toUpperCase())}</span>`;
+  // a kid's own photo (owner 2026-12-03: more personal for kids), else their letter on their colour
+  const av = (k, cls = '') => k.photo && /^data:image\/(jpeg|png|webp);base64,/.test(k.photo)
+    ? `<img class="av photo ${cls}" src="${k.photo}" alt="" style="border-color:${kidColor(k)}">`
+    : `<span class="av ${cls}" style="background:${kidColor(k)};color:${inkOn(k)}" aria-hidden="true">${esc(k.name.slice(0, 1).toUpperCase())}</span>`;
+  function readPhoto(file) {   // cropped square, shrunk to 320px JPEG, kept only on this phone (same as the Gift Tracker)
+    return new Promise((res, rej) => { const fr = new FileReader(); fr.onerror = rej; fr.onload = () => { const img = new Image(); img.onerror = rej; img.onload = () => {
+      const n = 320, c = document.createElement('canvas'); c.width = c.height = n; const sq = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - sq) / 2, (img.height - sq) / 2, sq, sq, 0, 0, n, n); res(c.toDataURL('image/jpeg', .82)); }; img.src = fr.result; }; fr.readAsDataURL(file); });
+  }
+  const photoPick = (k, cls) => `<label class="photopick" aria-label="${k.photo ? 'Change' : 'Add'} ${esc(k.name)}'s photo">${av(k, cls)}<span class="cam" aria-hidden="true">📷</span><input type="file" accept="image/*" data-photo="${k.id}"></label>`;
   function upgrade(s) {
     s.settings = { weekStart: 0, payday: 6, needOk: true, pin: '', currency: '$', theme: 'auto', ...(s.settings || {}) };
     for (const k of ['kids', 'chores', 'ticks', 'extras', 'money']) s[k] = s[k] || [];
@@ -55,9 +64,11 @@
     const status = by === 'kid' && state.settings.needOk ? 'wait' : 'ok';
     return { ...state, ticks: [...rest, { chore: choreId, kid: kidId, date: d, by, status }] };
   }
+  const TILES = ['bento', 'kyoto', 'torii', 'aizome'];
   let lookHref = null;
   function applyLook() {   // text colours on kid colours are measured, so redraw once a newly chosen look has loaded
     LG.applyTheme(state.settings.theme || 'auto', state.settings.skin);
+    document.documentElement.toggleAttribute('data-tiles', TILES.includes(document.documentElement.dataset.skin));   // bento tile layout looks
     const link = document.getElementById('lg-theme'), href = link && link.getAttribute('href');
     if (link && href !== lookHref) { const first = lookHref === null; lookHref = href; link.addEventListener('load', () => render(), { once: true }); if (first && link.sheet) setTimeout(render, 0); }
   }
@@ -170,7 +181,7 @@
     app.innerHTML = head + demoBar() + payBlock(t) + cards;   // bonus chores show as chips in each kid's card
   }
 
-  const demoBar = () => state.settings.demo ? `<div class="demobar"><span>👀 This is the example family. Try anything!</span><button class="btn slim" data-act="startover">Remove it</button></div>` : '';
+  const demoBar = () => state.settings.demo && !qp.has('clean') ? `<div class="demobar"><span>👀 This is the example family. Try anything!</span><button class="btn slim" data-act="startover">Remove it</button></div>` : '';
 
   function renderKids() {
     const t = today();
@@ -188,7 +199,7 @@
     const mine = state.chores.filter(c => (c.kids || []).includes(k.id));
     const hist = state.money.filter(m => m.kid === k.id).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6);
     app.innerHTML = `<div class="top"><button class="btn slim" data-back aria-label="Back">${BACK}</button><button class="btn slim" data-editkid="${k.id}">Edit</button></div>
-      <div class="bento"><div class="kidhead" style="background:${kidColor(k)};color:${inkOn(k)}">${av(k, 'lg')}<div style="flex:1"><h1>${esc(k.name)}</h1><div class="meta">${planText(k)}</div></div>${ring(w.due ? w.done / w.due : 1)}</div>
+      <div class="bento"><div class="kidhead" style="background:${kidColor(k)};color:${inkOn(k)}">${photoPick(k, 'lg')}<div style="flex:1"><h1>${esc(k.name)}</h1><div class="meta">${planText(k)}</div></div>${ring(w.due ? w.done / w.due : 1)}</div>
       <div class="stat"><div class="pill"><div class="k">Owed now</div><div class="v"><span class="hlt">${M(tt.owed)}</span></div><div class="l">${tt.owed < 0 ? 'paid ahead' : 'earned, not paid yet'}</div></div>
         <div class="pill"><div class="k">This week</div><div class="v">${M(w.total)}</div><div class="l">${w.done} of ${w.due} chores done${baseTxt ? ` · ${baseTxt}` : ''}</div></div></div>
       ${tt.owed > 0 ? `<button class="btn primary" data-pay="${k.id}">Pay ${esc(k.name)} ${M(tt.owed)}</button>` : ''}
@@ -238,7 +249,7 @@
     const k = K(kidId), t = today();
     const draw = () => {
       const due = E.dueToday(state, k.id, t).sort(byTime);
-      el.innerHTML = `<div class="hint">Hi ${esc(k.name)}! Tap what you've done today.${state.settings.pin ? ' <span class="lockchip">🔒 Locked</span>' : ''}</div><h1>Today's jobs</h1>
+      el.innerHTML = `<div class="khi">${av(k, 'xl')}<div class="hint">Hi ${esc(k.name)}! Tap what you've done today.${state.settings.pin ? ' <span class="lockchip">🔒 Locked</span>' : ''}</div></div><h1>Today's jobs</h1>
         <div class="list">${due.map(x => { const c = C(x.chore), st = x.status || ''; return `<button class="kbig ${st ? 'done' : ''}" data-ktick="${c.id}"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}${st === 'wait' ? '<br><small style="font-size:14px;font-weight:600">Waiting for a grown-up to OK it</small>' : c.dueTime && !st ? `<br><small style="font-size:14px;font-weight:600">${dueTxt(c, st, t).startsWith('late') ? '⏰ Late! It was due by ' + fmtTime(c.dueTime) : 'Do it by ' + fmtTime(c.dueTime)}</small>` : ''}</span><span class="tick ${st}">${st === 'wait' ? CLOCK : CHECK}</span></button>`; }).join('') || '<div class="kbig">All done for today! 🎉</div>'}
         ${(state.extras || []).filter(x => (x.status === 'open' && (!x.kid || x.kid === k.id)) || (x.status === 'wait' && x.kid === k.id)).map(x => `<button class="kbig" data-kx="${x.id}"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<br><small style="font-size:14px;font-weight:600">${x.status === 'wait' ? 'Waiting for a grown-up to OK it' : `Bonus: +${M(x.pay)}${x.dueDate ? ' · ' + jobDue(x) : ''}`}</small></span><span class="tick ${x.status === 'wait' ? 'wait' : ''}">${x.status === 'wait' ? CLOCK : CHECK}</span></button>`).join('')}</div>
         <button class="give" data-kdone>Done, give it back</button>`;
@@ -398,6 +409,7 @@
     const scale = { week: 1, '2weeks': 2, month: 52 / 12 }[E.payEvery(state)];
     openSheet(`<div class="sheethead"><h2>${id ? esc(k.name) : 'Add a kid'}</h2></div><div class="sbody">
       <div class="field"><label for="kn">Name</label><input id="kn" value="${esc(k.name)}"></div>
+      <div class="field"><label>Photo (optional)</label><div class="kphoto"><span id="kpv">${av({ ...k, name: k.name || '?' }, 'lg')}</span><label class="btn slim">${k.photo ? 'Change photo' : 'Choose a photo'}<input type="file" accept="image/*" id="kpf" hidden></label><button class="btn slim" id="kpx" ${k.photo ? '' : 'hidden'}>Remove</button></div><p class="why">Kids love seeing their own face when they tick their chores. The photo stays on this phone.</p></div>
       <div class="field"><label for="ka">Age (optional)</label><input id="ka" inputmode="numeric" value="${k.age || ''}" style="width:100px"><p class="why" id="ktyp"></p></div>
       <div class="field"><label>How do they earn money?</label><div class="opts" id="kp"><button class="chip" data-p="base">A set allowance</button><button class="chip" data-p="chores">Paid for each chore</button><button class="chip" data-p="both">Allowance + paid chores</button></div><p class="why" id="kpw"></p></div>
       <div class="field" id="kbase"><label for="kb">Allowance ${PER()}</label><input id="kb" inputmode="decimal" value="${k.base ? (k.base / 100).toFixed(2) : ''}" placeholder="${cur()}5.00"></div>
@@ -415,18 +427,22 @@
       const typ = () => { const a = parseInt(sh.querySelector('#ka').value, 10), v = E.typicalAllowance(a); sh.querySelector('#ktyp').textContent = v ? `For age ${a}, kids get about ${M(Math.round(v * scale / 25) * 25)} ${PER()} (US survey, 2025). Pick what works for your family.` : ''; };
       sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { plan = b.dataset.p; show(); });
       sh.querySelector('#ka').oninput = typ; show(); typ();
+      let photo = k.photo || null;
+      const pv = () => { sh.querySelector('#kpv').innerHTML = av({ ...k, name: sh.querySelector('#kn').value || k.name || '?', photo }, 'lg'); sh.querySelector('#kpx').hidden = !photo; };
+      sh.querySelector('#kpf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { photo = await readPhoto(f); pv(); } catch (err) { toast('That photo could not be read'); } };
+      sh.querySelector('#kpx').onclick = () => { photo = null; pv(); };
       sh.querySelector('#kgo').onclick = () => {
         const name = sh.querySelector('#kn').value.trim(); if (!name) { toast('Add a name'); return; }
         const sv = Math.max(0, +sh.querySelector('#ks').value || 0), gv = Math.max(0, +sh.querySelector('#kg').value || 0);
         if (sv + gv > 100) { toast('Save + Share can add up to 100% at most'); return; }
         const next = { ...k, name, age: parseInt(sh.querySelector('#ka').value, 10) || null, plan, base: plan === 'chores' ? 0 : (parseMoney(sh.querySelector('#kb').value) || 0),
-          needs: plan === 'both' ? Math.max(0, Math.min(100, +sh.querySelector('#kd').value || 0)) : 0, save: sv, give: gv, goal: { name: sh.querySelector('#kgn').value.trim(), amount: parseMoney(sh.querySelector('#kga').value) || 0 } };
+          needs: plan === 'both' ? Math.max(0, Math.min(100, +sh.querySelector('#kd').value || 0)) : 0, save: sv, give: gv, photo: photo || undefined, goal: { name: sh.querySelector('#kgn').value.trim(), amount: parseMoney(sh.querySelector('#kga').value) || 0 } };
         closeSheet(); commit({ ...state, kids: id ? state.kids.map(x => x.id === id ? next : x) : [...state.kids, next] }, id ? 'Saved' : `Added ${name}`);
       };
     });
   }
 
-  const LOOKS = { sorbet: ['Sorbet Pop', 'Bright and playful, for younger kids'], ice: ['Ice & Wasabi', 'Clean and calm, teens approve'], throwback: ['Throwback', 'Soft retro, for mixed ages'], bento: ['Bento Box', 'Tiles in a grid, like a bento lunch'], wairo: ['Wa-iro 和色', 'Traditional Japanese colours'] };
+  const LOOKS = { sorbet: ['Sorbet Pop', 'Bright and playful, for younger kids'], ice: ['Ice & Wasabi', 'Clean and calm, teens approve'], throwback: ['Throwback', 'Soft retro, for mixed ages'], bento: ['Bento Box', 'Tiles in a grid, like a bento lunch'], wairo: ['Wa-iro 和色', 'Traditional Japanese colours'], kyoto: ['Kyoto Matcha 抹茶', 'Tea-house cream, framed in matcha green'], torii: ['Kyoto Torii 鳥居', 'Warm cream, framed in shrine vermilion'], aizome: ['Kyoto Ai-zome 藍染', 'Rice-paper cream, framed in indigo'] };
   function settingsSheet() {
     const st = state.settings, curSkin = document.documentElement.dataset.skin;
     openSheet(`<div class="sheethead"><h2>Settings</h2></div><div class="sbody">
@@ -502,6 +518,11 @@
     if (d.act === 'print') return window.print();
     if (d.act === 'calendar') return calendarFile();
     if (d.act === 'demo') { state = demoState(); await S.save(state); return render(); }
+  });
+  app.addEventListener('change', async e => {
+    const inp = e.target.closest('[data-photo]'); if (!inp || !inp.files[0]) return;
+    try { const url = await readPhoto(inp.files[0]); await commit({ ...state, kids: state.kids.map(k => k.id === inp.dataset.photo ? { ...k, photo: url } : k) }, 'Photo added'); }
+    catch (err) { toast('That photo could not be read'); }
   });
   document.querySelectorAll('#tabs .tab').forEach(b => { LG.pressable(b); b.onclick = () => { view = { tab: b.dataset.tab }; scrollTo(0, 0); render(); }; });
   $('#fab').onclick = addSheet;
