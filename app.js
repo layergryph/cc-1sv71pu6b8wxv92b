@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '7';
+  const APP_BUILD = '8';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -409,7 +409,7 @@
     const scale = { week: 1, '2weeks': 2, month: 52 / 12 }[E.payEvery(state)];
     openSheet(`<div class="sheethead"><h2>${id ? esc(k.name) : 'Add a kid'}</h2></div><div class="sbody">
       <div class="field"><label for="kn">Name</label><input id="kn" value="${esc(k.name)}"></div>
-      <div class="field"><label>Photo (optional)</label><div class="kphoto"><span id="kpv">${av({ ...k, name: k.name || '?' }, 'lg')}</span><label class="btn slim">${k.photo ? 'Change photo' : 'Choose a photo'}<input type="file" accept="image/*" id="kpf" hidden></label><button class="btn slim" id="kpx" ${k.photo ? '' : 'hidden'}>Remove</button></div><p class="why">Kids love seeing their own face when they tick their chores. The photo stays on this phone.</p></div>
+      <div class="field"><label>Photo (optional)</label><div class="kphoto"><span id="kpv">${av({ ...k, name: k.name || '?' }, 'lg')}</span><label class="btn slim photobtn">${k.photo ? 'Change photo' : 'Choose a photo'}<input type="file" accept="image/*" id="kpf" hidden></label><button class="btn slim" id="kpx" ${k.photo ? '' : 'hidden'}>Remove</button></div><p class="why">Kids love seeing their own face when they tick their chores. The photo stays on this phone.</p></div>
       <div class="field"><label for="ka">Age (optional)</label><input id="ka" inputmode="numeric" value="${k.age || ''}" style="width:100px"><p class="why" id="ktyp"></p></div>
       <div class="field"><label>How do they earn money?</label><div class="opts" id="kp"><button class="chip" data-p="base">A set allowance</button><button class="chip" data-p="chores">Paid for each chore</button><button class="chip" data-p="both">Allowance + paid chores</button></div><p class="why" id="kpw"></p></div>
       <div class="field" id="kbase"><label for="kb">Allowance ${PER()}</label><input id="kb" inputmode="decimal" value="${k.base ? (k.base / 100).toFixed(2) : ''}" placeholder="${cur()}5.00"></div>
