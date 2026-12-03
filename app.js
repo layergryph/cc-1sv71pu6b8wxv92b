@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '2';
+  const APP_BUILD = '3';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -189,7 +189,7 @@
     const k = K(kidId), t = today();
     const draw = () => {
       const due = E.dueToday(state, k.id, t);
-      el.innerHTML = `<div class="hint">Hi ${esc(k.name)}! Tap what you've done today.</div><h1>Today's jobs</h1>
+      el.innerHTML = `<div class="hint">Hi ${esc(k.name)}! Tap what you've done today.${state.settings.pin ? ' <span class="lockchip">🔒 Locked</span>' : ''}</div><h1>Today's jobs</h1>
         <div class="list">${due.map(x => { const c = C(x.chore), st = x.status || ''; return `<button class="kbig ${st ? 'done' : ''}" data-ktick="${c.id}"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}${st === 'wait' ? '<br><small style="font-size:14px;font-weight:600">Waiting for a grown-up to OK it</small>' : ''}</span><span class="tick ${st}">${st === 'wait' ? CLOCK : CHECK}</span></button>`; }).join('') || '<div class="kbig">All done for today! 🎉</div>'}</div>
         ${(state.extras || []).filter(x => (x.status === 'open' && (!x.kid || x.kid === k.id)) || (x.status === 'wait' && x.kid === k.id)).map(x => `<button class="kbig" data-kx="${x.id}"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<br><small style="font-size:14px;font-weight:600">${x.status === 'wait' ? 'Waiting for a grown-up to OK it' : `Bonus: +${M(x.pay)}`}</small></span><span class="tick ${x.status === 'wait' ? 'wait' : ''}">${x.status === 'wait' ? CLOCK : CHECK}</span></button>`).join('')}
         <button class="give" data-kdone>Done, give it back</button>`;
@@ -202,9 +202,24 @@
       const b = e.target.closest('[data-ktick]');
       if (b) { state = setTick(b.dataset.ktick, k.id, t, 'kid'); await S.save(state); draw(); const ch = document.createElement('div'); ch.className = 'cheer'; ch.textContent = ['🎉', '⭐', '👏', '🌟'][Math.floor(Math.random() * 4)]; document.body.appendChild(ch); requestAnimationFrame(() => ch.classList.add('on')); setTimeout(() => ch.remove(), 700); return; }
       if (e.target.closest('[data-kdone]')) {
-        if (state.settings.pin) { const p = prompt('Grown-up PIN'); if (p !== state.settings.pin) return; }
+        if (state.settings.pin) return pinPad(el);
         el.remove(); render();
       }
+    };
+  }
+
+  function pinPad(kidEl) {   // the grown-up code to leave kid mode (Settings > Kid mode lock)
+    const pad = document.createElement('div'); pad.className = 'pinpad'; let v = '';
+    const draw = (msg) => { pad.innerHTML = `<div class="pinbox" role="dialog" aria-modal="true" aria-label="Grown-up code"><h2>🔒 Grown-up code</h2><p>${msg || 'Enter the 4 numbers to go back to the parent screens.'}</p>
+      <div class="dots" aria-hidden="true">${[0, 1, 2, 3].map(i => `<span class="${i < v.length ? 'on' : ''}"></span>`).join('')}</div>
+      <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button data-x="cancel">Cancel</button><button data-n="0">0</button><button data-x="del" aria-label="Delete">⌫</button></div></div>`; };
+    draw(); document.body.appendChild(pad);
+    pad.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.x === 'cancel') return pad.remove();
+      if (b.dataset.x === 'del') { v = v.slice(0, -1); return draw(); }
+      v += b.dataset.n; draw();
+      if (v.length === 4) { if (v === state.settings.pin) { pad.remove(); kidEl.remove(); render(); } else { v = ''; setTimeout(() => draw('Not quite. Try again.'), 150); } }
     };
   }
 
@@ -366,7 +381,7 @@
       ${E.payEvery(state) === '2weeks' ? `<div class="field"><label for="pst">Next payday</label><input id="pst" type="date" value="${E.periodOf(state, today()).end}"><p class="why">Then every 2 weeks after that.</p></div>` : ''}
       ${E.payEvery(state) === 'month' ? '<p class="why">Payday is the last day of each month.</p>' : ''}
       <div class="field"><label>When kids tick their own chores</label><div class="seg"><button data-ok="1" class="${st.needOk ? 'on' : ''}">I check them first</button><button data-ok="0" class="${!st.needOk ? 'on' : ''}">They count right away</button></div><p class="why">Checking first means a chore only counts once you've seen it's done.</p></div>
-      <div class="field"><label for="spin">Lock for kid mode (optional)</label><input id="spin" inputmode="numeric" maxlength="4" value="${esc(st.pin || '')}" placeholder="4 numbers" style="width:140px"><p class="why">Pick any 4 numbers, like a phone passcode. When you hand the phone to your child, they'll need it to get back to your screens, so they can't pay themselves or change things. Leave it empty for no lock.</p></div>
+      <div class="field"><label for="spin">🔒 Kid mode lock (optional)</label><input id="spin" inputmode="numeric" maxlength="4" value="${esc(st.pin || '')}" placeholder="4 numbers" style="width:140px" autocomplete="off"><p class="why">When you tap "Hand to …" and give your child the phone, they only see their own chores. Set a 4-number code here and they'll need it to get back to your screens, so they can't pay themselves, OK their own chores or change settings. Pick numbers your kids don't know. Leave it empty for no lock.</p></div>
       <div class="field"><label>Look</label><div class="card">${LG.themes().map(k => `<div class="row tap ${k === curSkin ? 'on' : ''}" data-look="${k}"><b style="flex:1">${LOOKS[k][0]}<br><small class="muted">${LOOKS[k][1]}</small></b>${k === curSkin ? '✓' : ''}</div>`).join('')}</div></div>
       <div class="field"><label>Home layout</label><div class="seg"><button data-ui="b" class="${window.CC_UI === 'b' ? 'on' : ''}">A card per kid</button><button data-ui="a" class="${window.CC_UI === 'a' ? 'on' : ''}">One list</button></div><p class="why">Same chores and money either way. Switch any time.</p></div>
       <div class="field"><label>Light or dark</label><div class="seg"><button data-th="auto" class="${(st.theme || 'auto') === 'auto' ? 'on' : ''}">Auto</button><button data-th="light" class="${st.theme === 'light' ? 'on' : ''}">Light</button><button data-th="dark" class="${st.theme === 'dark' ? 'on' : ''}">Dark</button></div></div>
