@@ -14,12 +14,12 @@
     ];
     const r = (from, pay) => [{ from, pay }];
     const chores = [
-      { id: 'bed', name: 'Make bed', icon: '🛏️', who: 'each', kids: ['sam', 'leo'], days: [0, 1, 2, 3, 4, 5, 6], rates: r('0001-01-01', 0), start },
+      { id: 'bed', name: 'Make bed', icon: '🛏️', who: 'each', kids: ['sam', 'leo'], days: [0, 1, 2, 3, 4, 5, 6], rates: r('0001-01-01', 0), start, dueTime: '08:00' },
       { id: 'cat', name: 'Feed the cat', icon: '🐈', who: 'rotate', kids: ['sam', 'ava'], days: [0, 1, 2, 3, 4, 5, 6], rates: r('0001-01-01', 25), start },
       { id: 'dish', name: 'Empty dishwasher', icon: '🍽️', who: 'each', kids: ['ava'], days: [1, 2, 3, 4, 5], rates: r('0001-01-01', 50), start },
       { id: 'laundry', name: 'Fold laundry', icon: '👕', who: 'each', kids: ['ava'], times: 2, rates: r('0001-01-01', 100), start },
-      { id: 'trash', name: 'Take out trash', icon: '🗑️', who: 'each', kids: ['ava'], days: [2, 5], rates: [{ from: '0001-01-01', pay: 50 }, { from: E.addDays(ws, -14), pay: 75 }], start },
-      { id: 'table', name: 'Set the table', icon: '🍴', who: 'each', kids: ['sam'], days: [1, 2, 3, 4, 5], rates: r('0001-01-01', 25), start },
+      { id: 'trash', name: 'Take out trash', icon: '🗑️', who: 'each', kids: ['ava'], days: [2, 5], rates: [{ from: '0001-01-01', pay: 50 }, { from: E.addDays(ws, -14), pay: 75 }], start, dueTime: '19:00' },
+      { id: 'table', name: 'Set the table', icon: '🍴', who: 'each', kids: ['sam'], days: [1, 2, 3, 4, 5], rates: r('0001-01-01', 25), start, dueTime: '18:00' },
       { id: 'toys', name: 'Pick up toys', icon: '🧸', who: 'each', kids: ['leo'], days: [0, 1, 2, 3, 4, 5, 6], rates: r('0001-01-01', 0), start },
       { id: 'plants', name: 'Water the plants', icon: '🪴', who: 'each', kids: ['sam'], times: 1, rates: r('0001-01-01', 50), start },
     ];
@@ -34,13 +34,17 @@
           continue;
         }
         if (!c.days.includes(E.dow(d))) continue;
-        const p = k === 'ava' ? 0.93 : k === 'sam' ? 0.85 : 0.8;
+        // how each kid did, week by week, so the consistency chart has a story: Ava every week, Sam 3 in a row, Leo up and down
+        const wi = Math.round(E.diffDays(start, w) / 7), P = { ava: [1, 1, 1, 1, 1, 0.95], sam: [0.95, 0.5, 1, 1, 1, 0.9], leo: [0.55, 1, 0.5, 0.5, 1, 0.8] };
+        const p = (P[k] || [])[Math.min(wi, 5)] || 0.85;
+        if (d === today && ((k === 'sam' && c.id === 'table') || (k === 'leo' && c.id === 'bed'))) { rnd(); continue; }   // left for the demo: one chore still to do, one late
         if (rnd() < p) ticks.push({ chore: c.id, kid: k, date: d, by: d === today && k !== 'ava' ? 'kid' : 'parent', status: d === today && k !== 'ava' ? 'wait' : 'ok' });
       }
     }
     const extras = [
-      { id: 'car', name: 'Wash the car', pay: 500, kid: null, assigned: null, status: 'open', added: E.addDays(today, -2) },
-      { id: 'garage', name: 'Sweep the garage', pay: 300, kid: 'ava', assigned: 'ava', status: 'open', added: E.addDays(today, -1) },
+      { id: 'car', name: 'Wash the car', pay: 500, kid: null, assigned: null, status: 'open', added: E.addDays(today, -2), dueDate: E.addDays(today, 2), dueTime: '16:00' },
+      { id: 'garage', name: 'Sweep the garage', pay: 300, kid: 'ava', assigned: 'ava', status: 'open', added: E.addDays(today, -1), dueDate: today, dueTime: '17:00' },
+      { id: 'bikes', name: 'Clean the bikes', pay: 200, kid: 'sam', assigned: null, status: 'wait', added: E.addDays(today, -1), done: today, by: 'kid' },
       { id: 'leaves', name: 'Rake the leaves', pay: 300, kid: 'sam', status: 'ok', done: E.addDays(ws, -6) },
     ];
     const money = [];

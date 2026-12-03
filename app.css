@@ -225,3 +225,17 @@ html[data-ui="c"] .toast{bottom:calc(20px + var(--safe-b));left:calc(50% + var(-
 .r-add{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--rail-ink);color:var(--rail-bg)!important}
 .r-add svg{width:26px;height:26px}
 @media print{#rail{display:none!important}html[data-ui="c"] #app.wrap{margin-left:0}}
+
+/* due by + streak lines (owner 2026-12-03) */
+.duet{font-weight:700;color:var(--ink)}
+.latet{font-weight:800;color:var(--bad)}
+.cchip small{white-space:nowrap;font-size:12px;font-weight:800;margin-left:2px;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.cchip small.latet{background:var(--bad);color:var(--owed-ink)}
+.cchip.late{border-color:var(--bad);border-style:solid}
+.kstreak{display:flex;align-items:center;gap:8px;width:calc(100% - 28px);text-align:left;color:var(--ink);margin:0 14px 12px;padding:8px 12px;border-radius:12px;background:var(--soft);font-weight:800;font-size:14px;cursor:pointer}
+.kstreak span{margin-left:auto;font-size:18px;color:var(--sub)}
+[data-skin="bento"] .kcard .kstreak{grid-column:1/-1;margin:0;border-radius:var(--r-cell)}
+.lstreak{font-size:13px;font-weight:800;margin-top:2px}
+.secst{flex:1;margin-left:10px;font-size:12px;letter-spacing:0;text-transform:none;color:var(--ink);font-weight:800}
+.consrow.top{margin:0 0 12px}
+.conskey{margin:8px 0 0;font-size:13px}
