@@ -239,3 +239,6 @@ html[data-ui="c"] .toast{bottom:calc(20px + var(--safe-b));left:calc(50% + var(-
 .secst{flex:1;margin-left:10px;font-size:12px;letter-spacing:0;text-transform:none;color:var(--ink);font-weight:800}
 .consrow.top{margin:0 0 12px}
 .conskey{margin:8px 0 0;font-size:13px}
+
+.demobar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px;padding:10px 12px;border-radius:14px;background:var(--soft);font-weight:700;font-size:14px}
+.demobar span{flex:1 1 150px}

@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '5';
+  const APP_BUILD = '6';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -32,6 +32,16 @@
     s.settings = { weekStart: 0, payday: 6, needOk: true, pin: '', currency: '$', theme: 'auto', ...(s.settings || {}) };
     for (const k of ['kids', 'chores', 'ticks', 'extras', 'money']) s[k] = s[k] || [];
     return s;
+  }
+  // the example family: keeps the chosen look and light/dark; remembers the build so a newer app refreshes it with the latest examples
+  const demoState = () => { const d = upgrade(window.CC_DEMO(today(), E)); d.settings = { ...d.settings, theme: state ? state.settings.theme : 'auto', skin: state ? state.settings.skin : undefined, demoBuild: APP_BUILD }; return d; };
+  function startOver() {   // owner 2026-12-03: always a way to wipe the phone, or swap in the example family
+    closeSheet(); openSheet(`<h2>Start over?</h2><p class="note">${state.settings.demo ? 'This removes the example family.' : 'This erases every kid, chore and payment on this phone. Save a backup first if you might want it back.'}</p>
+      <button class="btn danger" data-so="erase">${state.settings.demo ? 'Remove the example family' : 'Erase everything'}</button><button class="btn" data-so="demo">${state.settings.demo ? 'Reload a fresh example family' : 'Erase and load the example family'}</button><button class="btn" data-so="no">Keep it</button>`, sh => { sh.onclick = async e => { const b = e.target.closest('[data-so]'); if (!b) return; const w = b.dataset.so; closeSheet();
+      if (w === 'no') return settingsSheet();
+      const keep = { theme: state.settings.theme, skin: state.settings.skin };
+      if (w === 'erase') { state = upgrade({ ...S.blank(), settings: { ...S.blank().settings, ...keep } }); await S.save(state); view = { tab: 'home' }; render(); return toast('Everything erased. Fresh start!'); }
+      state = demoState(); await S.save(state); view = { tab: 'home' }; render(); toast('Example family loaded'); }; });
   }
   async function commit(next, msg) {
     const before = state; state = next; await S.save(state); render();
@@ -141,7 +151,7 @@
     if (ui === 'a') {
       // structure A: one ranked list across the family
       const rows = state.kids.map(k => { const due = E.dueToday(state, k.id, t).sort(byTime); return due.length ? `<div class="sec">${esc(k.name)}${streak(k) ? `<span class="secst">${streak(k)}</span>` : ''}<button data-kid="${k.id}" data-open="kid">Open</button></div><div class="card">${due.map(x => { const c = C(x.chore); return `<div class="crow"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${choreLine(c, x, k)}</small></span>${tickBtn(c, k, t)}</div>`; }).join('')}</div>` : ''; }).join('');
-      app.innerHTML = head + payBlock(t) + waitBlock(t) + rows + jobsBlock;
+      app.innerHTML = head + demoBar() + payBlock(t) + waitBlock(t) + rows + jobsBlock;
       return;
     }
     // structure B (and C, the side bar): a card per kid
@@ -157,8 +167,10 @@
         <div class="kc"><span>Owed</span><b>${M(tt.owed)}</b></div><div class="kc"><span>This week</span><b>${w.done} of ${w.due}</b></div>
         ${streak(k) ? `<button class="kstreak" data-kid="${k.id}" data-open="kid">${streak(k)}<span aria-hidden="true">›</span></button>` : ''}<div class="chips">${chips}</div>${wl}<div class="kfoot"><button class="btn" data-handto="${k.id}">Hand to ${esc(k.name)}</button><button class="btn" data-kid="${k.id}" data-open="kid">Money &amp; jars</button></div></div>`;
     }).join('');
-    app.innerHTML = head + payBlock(t) + cards;   // bonus chores show as chips in each kid's card
+    app.innerHTML = head + demoBar() + payBlock(t) + cards;   // bonus chores show as chips in each kid's card
   }
+
+  const demoBar = () => state.settings.demo ? `<div class="demobar"><span>👀 This is the example family. Try anything!</span><button class="btn slim" data-act="startover">Remove it</button></div>` : '';
 
   function renderKids() {
     const t = today();
@@ -217,7 +229,8 @@
 
   function renderMore() {
     app.innerHTML = `<div class="top"><div><h1>More</h1></div></div>
-      <div class="card"><div class="row tap" data-act="settings">⚙️ <b style="flex:1">Settings, looks and backup</b></div><div class="row tap" data-act="print">🖨️ <b style="flex:1">Print this week's chart</b></div><div class="row tap" data-act="calendar">📅 <b style="flex:1">Add payday to my calendar</b></div></div>`;
+      <div class="card"><div class="row tap" data-act="settings">⚙️ <b style="flex:1">Settings, looks and backup</b></div><div class="row tap" data-act="print">🖨️ <b style="flex:1">Print this week's chart</b></div><div class="row tap" data-act="calendar">📅 <b style="flex:1">Add payday to my calendar</b></div></div>
+      <div class="sec">Start over</div><div class="card"><div class="row tap" data-act="startover">🧹 <b style="flex:1">${state.settings.demo ? 'Remove the example family' : 'Erase everything or see the example'}</b></div></div>`;
   }
 
   // ---------- kid mode: the phone handed to a kid ----------
@@ -430,7 +443,8 @@
       <div class="sec">Your data</div><p class="note">Everything stays on this phone. Save a backup now and then. Want the other parent to see it too? Send them a backup file to open on their phone. The two phones don't update each other.</p>
       <div style="display:flex;gap:8px"><button class="btn" data-x="backup">Save backup</button><button class="btn" data-x="restore">Restore</button></div>
       <button class="btn" data-x="csv">Money list for Excel / Google Sheets</button>
-      ${st.demo ? '<button class="btn danger" data-x="clear">Clear the example family</button>' : ''}<input type="file" id="file" accept=".json,application/json" hidden></div>
+      <div class="sec">Start over</div><p class="note">${st.demo ? 'You’re looking at the example family. Remove it when you’re ready to add your own kids.' : 'Wipe this phone clean, or look at the example family to see everything the app can do.'}</p>
+      <button class="btn danger" data-x="clear">${st.demo ? 'Remove the example family' : 'Erase everything…'}</button>${st.demo ? '<button class="btn" data-x="redemo">Reload a fresh example family</button>' : ''}<input type="file" id="file" accept=".json,application/json" hidden></div>
       <div class="sticky"><button class="btn primary" id="sdone">Done</button></div>`, sh => {
       sh.onclick = async e => {
         const b = e.target.closest('button[data-ws],button[data-pd],button[data-pe],button[data-ok],button[data-th],button[data-ui],[data-look],button[data-x]'); if (!b) return;
@@ -445,7 +459,8 @@
         if (x === 'backup') return S.download(S.backupBlob(state), `chore-chart-backup-${today()}.json`);
         if (x === 'csv') return S.download(new Blob([S.moneyCsv(state)], { type: 'text/csv' }), `chore-chart-money-${today()}.csv`);
         if (x === 'restore') return sh.querySelector('#file').click();
-        if (x === 'clear') { closeSheet(); return commit(upgrade({ ...S.blank(), settings: { ...state.settings, demo: false } }), 'Example family cleared'); }
+        if (x === 'clear') return startOver();
+        if (x === 'redemo') { closeSheet(); state = demoState(); await S.save(state); view = { tab: 'home' }; render(); return toast('Fresh example family loaded'); }
         await S.save(state); closeSheet(); settingsSheet(); render();
       };
       const pst = sh.querySelector('#pst'); if (pst) pst.onchange = async () => { if (/^\d{4}-\d\d-\d\d$/.test(pst.value)) { state.settings.payStart = E.addDays(pst.value, -13); await S.save(state); render(); } };
@@ -483,9 +498,10 @@
     if (d.open === 'kid') { view = { tab: 'kid', kid: d.kid }; scrollTo(0, 0); return render(); }
     if (d.act === 'addkid') return kidSheet(null);
     if (d.act === 'settings') return settingsSheet();
+    if (d.act === 'startover') return startOver();
     if (d.act === 'print') return window.print();
     if (d.act === 'calendar') return calendarFile();
-    if (d.act === 'demo') { state = upgrade(window.CC_DEMO(today(), E)); await S.save(state); return render(); }
+    if (d.act === 'demo') { state = demoState(); await S.save(state); return render(); }
   });
   document.querySelectorAll('#tabs .tab').forEach(b => { LG.pressable(b); b.onclick = () => { view = { tab: b.dataset.tab }; scrollTo(0, 0); render(); }; });
   $('#fab').onclick = addSheet;
@@ -495,7 +511,8 @@
     if (!LG.buildCheck(APP_BUILD)) return;
     try { state = await S.load(); } catch (e) { state = null; }
     state = upgrade(state || S.blank());
-    if (location.hash === '#demo' || qp.get('demo') === '1') { state = upgrade(window.CC_DEMO(today(), E)); await S.save(state); }
+    if (location.hash === '#demo' || qp.get('demo') === '1') { state = demoState(); await S.save(state); }
+    else if (state.settings.demo && state.settings.demoBuild !== APP_BUILD) { state = demoState(); await S.save(state); }   // an older example family: refresh it so new features show
     const t = qp.get('tab'); if (t) view = { tab: t, kid: qp.get('kid') };
     render();
     const sh = qp.get('sheet');
