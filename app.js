@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '3';
+  const APP_BUILD = '4';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -84,8 +84,27 @@
   }
 
   // ---------- screens ----------
+  // layout C: a side bar like the Gift Tracker's (owner 2026-12-03): Today / Kids / Money, then one button per kid, Add and More at the bottom
+  function renderRail() {
+    let rail = document.getElementById('rail');
+    if (window.CC_UI !== 'c') { if (rail) rail.remove(); return; }
+    if (!rail) { rail = document.createElement('nav'); rail.id = 'rail'; rail.setAttribute('aria-label', 'Main'); document.body.insertBefore(rail, app);
+      rail.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+        if (d.rt) view = { tab: d.rt }; else if (d.rk) view = { tab: 'kid', kid: d.rk }; else if (d.ra === 'add') return addSheet();
+        scrollTo(0, 0); render(); }); }
+    const svg = t => { const el = document.querySelector(`#tabs [data-tab="${t}"] svg`); return el ? el.outerHTML : ''; };
+    const on = t => view.tab === t || (t === 'kids' && view.tab === 'kid' && !view.kid);
+    const item = (t, label) => `<button class="r-i ${on(t) ? 'on' : ''}" data-rt="${t}" ${on(t) ? 'aria-current="page"' : ''}>${svg(t)}<span>${label}</span></button>`;
+    const kids = state.kids.map(k => { const cur = view.tab === 'kid' && view.kid === k.id;
+      const nw = state.ticks.filter(x => x.kid === k.id && x.status === 'wait').length + (state.extras || []).filter(x => x.kid === k.id && x.status === 'wait').length;
+      return `<button class="r-k ${cur ? 'on' : ''}" data-rk="${k.id}" ${cur ? 'aria-current="page"' : ''} >${av(k)}${nw ? `<i class="r-dot" aria-hidden="true">${nw}</i>` : ''}<span class="r-nm">${esc(k.name)}</span>${nw ? `<span class="r-sr">, ${nw} waiting for your OK</span>` : ''}</button>`; }).join('');
+    rail.innerHTML = item('home', 'Today') + item('kids', 'Kids') + item('money', 'Money') + (kids ? `<div class="r-sep" role="presentation"></div><div class="r-kids">${kids}</div>` : '')
+      + `<div class="r-bot"><button class="r-add" data-ra="add" aria-label="Add">${document.getElementById('fab').innerHTML}</button>${item('more', 'More')}</div>`;
+  }
+
   function render() {
     applyLook();
+    renderRail();
     document.querySelectorAll('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === (view.tab === 'kid' ? 'kids' : view.tab)));
     if (!state.kids.length) return renderWelcome();
     ({ home: renderHome, kids: renderKids, kid: renderKid, money: renderMoney, more: renderMore }[view.tab] || renderHome)();
@@ -108,7 +127,7 @@
       app.innerHTML = head + payBlock(t) + waitBlock(t) + rows + jobsBlock;
       return;
     }
-    // structure B: a card per kid
+    // structure B (and C, the side bar): a card per kid
     const cards = state.kids.map(k => {
       const w = E.week(state, k.id, E.weekStart(t, state.settings.weekStart), t), tt = E.totals(state, k.id, t);
       const due = E.dueToday(state, k.id, t);
@@ -383,7 +402,7 @@
       <div class="field"><label>When kids tick their own chores</label><div class="seg"><button data-ok="1" class="${st.needOk ? 'on' : ''}">I check them first</button><button data-ok="0" class="${!st.needOk ? 'on' : ''}">They count right away</button></div><p class="why">Checking first means a chore only counts once you've seen it's done.</p></div>
       <div class="field"><label for="spin">🔒 Kid mode lock (optional)</label><input id="spin" inputmode="numeric" maxlength="4" value="${esc(st.pin || '')}" placeholder="4 numbers" style="width:140px" autocomplete="off"><p class="why">When you tap "Hand to …" and give your child the phone, they only see their own chores. Set a 4-number code here and they'll need it to get back to your screens, so they can't pay themselves, OK their own chores or change settings. Pick numbers your kids don't know. Leave it empty for no lock.</p></div>
       <div class="field"><label>Look</label><div class="card">${LG.themes().map(k => `<div class="row tap ${k === curSkin ? 'on' : ''}" data-look="${k}"><b style="flex:1">${LOOKS[k][0]}<br><small class="muted">${LOOKS[k][1]}</small></b>${k === curSkin ? '✓' : ''}</div>`).join('')}</div></div>
-      <div class="field"><label>Home layout</label><div class="seg"><button data-ui="b" class="${window.CC_UI === 'b' ? 'on' : ''}">A card per kid</button><button data-ui="a" class="${window.CC_UI === 'a' ? 'on' : ''}">One list</button></div><p class="why">Same chores and money either way. Switch any time.</p></div>
+      <div class="field"><label>Home layout</label><div class="seg"><button data-ui="b" class="${window.CC_UI === 'b' ? 'on' : ''}">A card per kid</button><button data-ui="a" class="${window.CC_UI === 'a' ? 'on' : ''}">One list</button><button data-ui="c" class="${window.CC_UI === 'c' ? 'on' : ''}">Side bar</button></div><p class="why">Same chores and money every way. Side bar keeps each kid one tap away on the left. Switch any time.</p></div>
       <div class="field"><label>Light or dark</label><div class="seg"><button data-th="auto" class="${(st.theme || 'auto') === 'auto' ? 'on' : ''}">Auto</button><button data-th="light" class="${st.theme === 'light' ? 'on' : ''}">Light</button><button data-th="dark" class="${st.theme === 'dark' ? 'on' : ''}">Dark</button></div></div>
       <div class="sec">Your data</div><p class="note">Everything stays on this phone. Save a backup now and then. Want the other parent to see it too? Send them a backup file to open on their phone. The two phones don't update each other.</p>
       <div style="display:flex;gap:8px"><button class="btn" data-x="backup">Save backup</button><button class="btn" data-x="restore">Restore</button></div>
