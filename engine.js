@@ -85,6 +85,7 @@
           if (t && activeOn(c, d) && d >= from && d <= today) { n++; pay += rateOn(c, d); if (isDue) done++; }
         }
       }
+      if (kid.plan === 'base') pay = 0;                            // allowance-only kids: chores are tracked, never priced (owner 2026-12-02)
       out.due += due; out.done += done; out.chores += pay;
       if (due || n) out.lines.push({ chore: c.id, due, done, ticks: n, pay });
     }
@@ -93,8 +94,8 @@
     for (const m of state.money) if (m.kid === kidId && m.date >= ws && m.date <= we) {
       if (m.type === 'bonus') out.bonus += m.amount; else if (m.type === 'deduct') out.bonus -= m.amount;
     }
-    // weekly base
-    const base = kid.plan === 'chores' ? 0 : (kid.base || 0);
+    // weekly allowance (when payday is every 2 weeks or monthly, the allowance is judged per pay period: period())
+    const base = kid.plan === 'chores' || payEvery(state) !== 'week' ? 0 : (kid.base || 0);
     if (base > 0 && we >= (kid.baseFrom || FAR_PAST) && we >= from) {
       const needs = kid.plan === 'base' ? 0 : (kid.needs || 0) / 100;
       const enough = out.due === 0 || out.done >= out.due * needs - 1e-6;
@@ -102,6 +103,63 @@
       else out.baseStatus = enough ? 'on track' : 'pending';
     }
     out.total = out.chores + out.jobs + out.base + out.bonus;
+    return out;
+  }
+
+  /* ---- pay periods (owner 2026-12-02: weekly, every 2 weeks, monthly) ----
+   * week   = the calendar week (week start setting), payday = the chosen weekday (the sheet's rule)
+   * 2weeks = 14 days from settings.payStart (the first day of any pay period), payday = its last day
+   * month  = calendar month, payday = the last day of the month
+   * The allowance is earned once per period if done / due over the whole period >= the kid's needs %.
+   * Days-chores count each due day inside the period; an "N times a week" chore counts N for each week whose
+   * first day falls inside the period (done = up to N ticks in that week). */
+  function payEvery(state) { const p = state.settings.payEvery; return p === '2weeks' || p === 'month' ? p : 'week'; }
+  function periodOf(state, d) {
+    const p = payEvery(state);
+    if (p === 'month') { const s = d.slice(0, 8) + '01', n = addDays(addDays(s, 32).slice(0, 8) + '01', -1); return { start: s, end: n }; }
+    if (p === '2weeks') {
+      const a = state.settings.payStart || weekStart('2026-01-04', state.settings.weekStart || 0);
+      const k = Math.floor(diffDays(a, d) / 14), s = addDays(a, 14 * k); return { start: s, end: addDays(s, 13) };
+    }
+    const s = weekStart(d, state.settings.weekStart || 0); return { start: s, end: addDays(s, 6) };
+  }
+  function period(state, kidId, start, end, today) {
+    const kid = kidById(state, kidId), ws0 = state.settings.weekStart || 0;
+    const out = { start, end, due: 0, done: 0, base: 0, baseStatus: 'none' };
+    if (!kid) return out;
+    const from = kidFrom(kid);
+    for (const c of state.chores) {
+      if (!(c.kids || []).includes(kidId)) continue;
+      if (c.times) {
+        for (let ws = weekStart(start, ws0); ws <= end; ws = addDays(ws, 7)) {
+          if (ws < start || !choreForKid(state, c, kidId, ws)) continue;
+          const days = [...Array(7)].map((_, j) => addDays(ws, j));
+          if (!days.some(d => activeOn(c, d) && d >= from)) continue;
+          const n = state.ticks.filter(t => t.chore === c.id && t.kid === kidId && t.status === 'ok' && t.date >= ws && t.date <= addDays(ws, 6) && activeOn(c, t.date) && t.date >= from && t.date <= today).length;
+          out.due += c.times; out.done += Math.min(n, c.times);
+        }
+      } else {
+        const days = c.days || [0, 1, 2, 3, 4, 5, 6];
+        for (let d = start; d <= end; d = addDays(d, 1)) {
+          if (!choreForKid(state, c, kidId, weekStart(d, ws0)) || !days.includes(dow(d)) || !activeOn(c, d) || d < from) continue;
+          out.due++;
+          if (d <= today && state.ticks.some(t => t.chore === c.id && t.kid === kidId && t.date === d && t.status === 'ok')) out.done++;
+        }
+      }
+    }
+    const base = kid.plan === 'chores' ? 0 : (kid.base || 0);
+    if (base > 0 && end >= (kid.baseFrom || FAR_PAST) && end >= from) {
+      const needs = kid.plan === 'base' ? 0 : (kid.needs || 0) / 100;
+      const enough = out.due === 0 || out.done >= out.due * needs - 1e-6;
+      if (end <= today) { out.baseStatus = enough ? 'earned' : 'missed'; if (enough) out.base = base; }
+      else out.baseStatus = enough ? 'on track' : 'pending';
+    }
+    return out;
+  }
+  function periods(state, kidId, today) {
+    const f = firstDate(state, kidId), out = [];
+    if (!f || f > today) return out;
+    for (let p = periodOf(state, f); p.start <= today; p = periodOf(state, addDays(p.end, 1))) out.push(period(state, kidId, p.start, p.end, today));
     return out;
   }
 
@@ -131,6 +189,7 @@
     const t = { chores: 0, jobs: 0, base: 0, bonus: 0, earned: 0, paid: 0, owed: 0, spentSave: 0, spentSpend: 0, gave: 0, save: 0, spend: 0, give: 0 };
     if (!kid) return t;
     for (const w of weeks(state, kidId, today)) { t.chores += w.chores; t.jobs += w.jobs; t.base += w.base; }
+    if (payEvery(state) !== 'week') for (const p of periods(state, kidId, today)) t.base += p.base;
     for (const m of state.money) if (m.kid === kidId) {
       if (m.type === 'bonus') t.bonus += m.amount; else if (m.type === 'deduct') t.bonus -= m.amount;
       else if (m.type === 'paid') t.paid += m.amount; else if (m.type === 'spentSave') t.spentSave += m.amount;
@@ -160,9 +219,11 @@
 
   /** is today (or the most recent payday) a payday that hasn't been paid? */
   function lastPayday(state, today) {
+    if (payEvery(state) !== 'week') { const p = periodOf(state, today); return p.end === today ? today : addDays(p.start, -1); }
     const pd = state.settings.payday == null ? 6 : state.settings.payday;
     return addDays(today, -((dow(today) - pd + 7) % 7));
   }
+
 
   /** what Home shows, most urgent first */
   function home(state, today) {
@@ -214,6 +275,6 @@
     return null;
   }
 
-  const E = { consistency, addDays, dow, diffDays, weekStart, rateOn, activeOn, rotationKid, choreForKid, week, weeks, totals, home, dueToday, lastPayday, share, typicalAllowance, TYPES };
+  const E = { consistency, payEvery, periodOf, period, periods, addDays, dow, diffDays, weekStart, rateOn, activeOn, rotationKid, choreForKid, week, weeks, totals, home, dueToday, lastPayday, share, typicalAllowance, TYPES };
   if (typeof module !== 'undefined' && module.exports) module.exports = E; else root.CCEngine = E;
 })(this);

@@ -3,7 +3,7 @@
  * (?ui=a one ranked list, ?ui=b a card per kid) and three looks. */
 (function () {
   'use strict';
-  const APP_BUILD = '1';
+  const APP_BUILD = '2';
   const E = window.CCEngine, S = window.CCStore, LG = window.LG;
   const $ = s => document.querySelector(s), app = $('#app');
   const esc = LG.esc, uid = LG.uid, toast = LG.toast, openSheet = LG.openSheet, closeSheet = LG.closeSheet;
@@ -57,10 +57,13 @@
     const r = 22, c = 2 * Math.PI * r, v = Math.max(0, Math.min(1, pct));
     return `<span class="ring" role="img" aria-label="${Math.round(v * 100)}% done this week"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="${r}" fill="none" stroke="var(--line)" stroke-width="6"/><circle cx="26" cy="26" r="${r}" fill="none" stroke="${k ? kidColor(k) : 'var(--paid)'}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c * v} ${c}"/></svg><b>${Math.round(v * 100)}%</b></span>`;
   }
-  const choreLine = (c, x) => {
-    if (c.times) return `${x && x.doneThisWeek || 0} of ${c.times} this week`;
+  const payWhen = () => { const p = E.payEvery(state); return p === 'month' ? 'paid at the end of each month' : p === '2weeks' ? 'paid every 2 weeks' : `paid every ${DAYS_LONG[state.settings.payday]}`; };
+  const PER = () => ({ week: 'a week', '2weeks': 'every 2 weeks', month: 'a month' }[E.payEvery(state)]);
+  const choreLine = (c, x, k) => {
+    if (c.times) return `${x && x.doneThisWeek || 0} of ${c.times} done this week`;
     const p = E.rateOn(c, today());
-    return p ? `${M(p)} each` : 'counts toward the weekly base';
+    if (k && k.plan === 'base') return 'counts toward their allowance';
+    return p ? `earns ${M(p)}` : 'no money, just a job';
   };
   function tickBtn(c, k, d, by = 'parent') {
     const t = tickOf(c.id, k.id, d), st = t ? t.status : '';
@@ -90,7 +93,7 @@
 
   function renderWelcome() {
     app.innerHTML = `<div class="top"><div><h1>Chores &amp; pocket money</h1><div class="sub">Tick chores, see what each kid has earned, pay on payday.</div></div></div>
-      <div class="card" style="padding:16px;margin-top:10px"><p class="note">Three quick steps: add your kids, pick their chores, pick payday. Everything stays on this phone.</p>
+      <div class="card" style="padding:16px;margin-top:10px"><p class="note">Add your kids, pick their chores and how you pay them. Everything stays on this phone.</p>
       <button class="btn primary" data-act="addkid">Add your first kid</button><button class="btn" data-act="demo">Explore the example family</button></div>`;
   }
 
@@ -98,10 +101,10 @@
     const t = today(), ui = window.CC_UI;
     const head = `<div class="top"><div><h1>${DAYS_LONG[E.dow(t)]}</h1><div class="sub">${new Date(t + 'T12:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div></div></div>`;
     const jobs = (state.extras || []).filter(x => x.status === 'open');
-    const jobsBlock = jobs.length ? `<div class="sec">Extra jobs open</div><div class="card">${jobs.map(x => `<div class="crow"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<small>First to claim · ${M(x.pay)}</small></span><button class="btn slim" data-claim="${x.id}">Claim for…</button></div>`).join('')}</div>` : '';
+    const jobsBlock = jobs.length ? `<div class="sec">Bonus chores<button data-act="addjob">Add</button></div><div class="card">${jobs.map(x => `<div class="crow"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<small>${x.kid ? `For ${esc(K(x.kid) ? K(x.kid).name : '')}` : 'Whoever does it first'} · +${M(x.pay)} bonus</small></span><button class="btn slim" data-claim="${x.id}">Done by…</button></div>`).join('')}</div>` : '';
     if (ui === 'a') {
       // structure A: one ranked list across the family
-      const rows = state.kids.map(k => { const due = E.dueToday(state, k.id, t); return due.length ? `<div class="sec">${esc(k.name)}<button data-kid="${k.id}" data-open="kid">Open</button></div><div class="card">${due.map(x => { const c = C(x.chore); return `<div class="crow"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${choreLine(c, x)}</small></span>${tickBtn(c, k, t)}</div>`; }).join('')}</div>` : ''; }).join('');
+      const rows = state.kids.map(k => { const due = E.dueToday(state, k.id, t); return due.length ? `<div class="sec">${esc(k.name)}<button data-kid="${k.id}" data-open="kid">Open</button></div><div class="card">${due.map(x => { const c = C(x.chore); return `<div class="crow"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${choreLine(c, x, k)}</small></span>${tickBtn(c, k, t)}</div>`; }).join('')}</div>` : ''; }).join('');
       app.innerHTML = head + payBlock(t) + waitBlock(t) + rows + jobsBlock;
       return;
     }
@@ -109,42 +112,45 @@
     const cards = state.kids.map(k => {
       const w = E.week(state, k.id, E.weekStart(t, state.settings.weekStart), t), tt = E.totals(state, k.id, t);
       const due = E.dueToday(state, k.id, t);
-      const chips = due.map(x => { const c = C(x.chore), st = x.status || ''; return `<button class="cchip ${st}" data-tick="${c.id}" data-kid="${k.id}" data-d="${t}" data-by="parent" aria-label="${esc(c.name)}: ${st === 'ok' ? 'done' : st === 'wait' ? 'waiting for OK' : 'not done'}">${st === 'ok' ? CHECK.replace('<svg', '<svg width="16" height="16"') : st === 'wait' ? CLOCK.replace('<svg', '<svg width="16" height="16"') : '<span aria-hidden="true">○</span>'} ${esc(c.name)}</button>`; }).join('') || '<span class="muted">Nothing due today</span>';
-      const rate = w.due ? w.done / w.due : 1, nw = state.ticks.filter(x => x.kid === k.id && x.status === 'wait').length;
+      const bonusChips = (state.extras || []).filter(x => (x.status === 'open' && (!x.kid || x.kid === k.id)) || (x.status === 'wait' && x.kid === k.id)).map(x => `<button class="cchip bonus ${x.status === 'wait' ? 'wait' : ''}" data-xdone="${x.id}" data-kid="${k.id}" aria-label="Bonus chore ${esc(x.name)}, ${M(x.pay)}${x.status === 'wait' ? ', waiting for your OK' : ''}">⭐ ${esc(x.name)} +${M(x.pay)}</button>`).join('');
+      const chips0 = due.map(x => { const c = C(x.chore), st = x.status || ''; return `<button class="cchip ${st}" data-tick="${c.id}" data-kid="${k.id}" data-d="${t}" data-by="parent" aria-label="${esc(c.name)}: ${st === 'ok' ? 'done' : st === 'wait' ? 'waiting for OK' : 'not done'}">${st === 'ok' ? CHECK.replace('<svg', '<svg width="16" height="16"') : st === 'wait' ? CLOCK.replace('<svg', '<svg width="16" height="16"') : '<span aria-hidden="true">○</span>'} ${esc(c.name)}</button>`; }).join('');
+      const chips = chips0 + bonusChips || '<span class="muted">Nothing due today</span>';
+      const rate = w.due ? w.done / w.due : 1, nw = state.ticks.filter(x => x.kid === k.id && x.status === 'wait').length + (state.extras || []).filter(x => x.kid === k.id && x.status === 'wait').length;
       const wl = nw ? `<div class="kwait">${CLOCK.replace('<svg', '<svg width="18" height="18"')}<span>${nw} waiting for your OK</span><button class="btn slim" data-review="${k.id}">Check</button><button class="btn primary slim" data-okall="${k.id}">OK all</button></div>` : '';
       return `<div class="kcard"><div class="khead">${av(k, 'lg')}<div class="kname">${esc(k.name)}<small>${w.done} of ${w.due} done this week · <span class="hlt">${M(tt.owed)} owed</span></small></div>${ring(rate, k)}</div>
         <div class="kc"><span>Owed</span><b>${M(tt.owed)}</b></div><div class="kc"><span>This week</span><b>${w.done} of ${w.due}</b></div>
         <div class="chips">${chips}</div>${wl}<div class="kfoot"><button class="btn" data-handto="${k.id}">Hand to ${esc(k.name)}</button><button class="btn" data-kid="${k.id}" data-open="kid">Money &amp; jars</button></div></div>`;
     }).join('');
-    app.innerHTML = head + payBlock(t) + cards + jobsBlock;
+    app.innerHTML = head + payBlock(t) + cards;   // bonus chores show as chips in each kid's card
   }
 
   function renderKids() {
     const t = today();
-    app.innerHTML = `<div class="top"><div><h1>Kids</h1><div class="sub">${state.kids.length} kid${state.kids.length > 1 ? 's' : ''} · payday ${DAYS_LONG[state.settings.payday]}</div></div><button class="btn slim" data-act="addkid">Add kid</button></div>
+    app.innerHTML = `<div class="top"><div><h1>Kids</h1><div class="sub">${state.kids.length} kid${state.kids.length > 1 ? 's' : ''} · ${payWhen()}</div></div><button class="btn slim" data-act="addkid">Add kid</button></div>
       <div class="card">${state.kids.map(k => { const tt = E.totals(state, k.id, t); return `<div class="row tap" data-kid="${k.id}" data-open="kid">${av(k)}<div style="flex:1"><b>${esc(k.name)}</b><div class="muted" style="font-size:13px">${planText(k)}</div></div><span class="owed">${M(Math.max(0, tt.owed))}</span></div>`; }).join('')}</div>`;
   }
-  const planText = k => k.plan === 'base' ? `${M(k.base)} a week, no chores needed` : k.plan === 'chores' ? 'Paid per chore' : `${M(k.base)} a week if ${k.needs}% done, plus chores`;
+  const planText = k => k.plan === 'base' ? `${M(k.base)} allowance ${PER()}` : k.plan === 'chores' ? 'Earns money for each chore' : `${M(k.base)} allowance ${PER()}${k.needs ? ` (if ${k.needs}% of chores done)` : ''} + paid chores`;
 
   function renderKid() {
     const k = K(view.kid); if (!k) { view = { tab: 'kids' }; return render(); }
     const t = today(), w = E.week(state, k.id, E.weekStart(t, state.settings.weekStart), t), tt = E.totals(state, k.id, t);
-    const baseTxt = { earned: M(w.base), missed: 'missed', 'on track': `${M(k.base)} on track`, pending: `${M(k.base)} if ${k.needs}% done`, none: '—' }[w.baseStatus];
+    const pp = E.payEvery(state) === 'week' ? w : (() => { const p = E.periodOf(state, t); return E.period(state, k.id, p.start, p.end, t); })();
+    const baseTxt = { earned: 'allowance earned', missed: 'allowance missed', 'on track': 'allowance on track', pending: `needs ${k.needs}% done for allowance`, none: '' }[pp.baseStatus];
     const goal = k.goal && k.goal.amount ? `<div class="card goal"><b>Saving for ${esc(k.goal.name || 'a goal')}</b> <span class="muted">${M(Math.max(0, tt.save))} of ${M(k.goal.amount)}</span><div class="bar"><i style="width:${Math.min(100, Math.max(0, tt.save) / k.goal.amount * 100)}%"></i></div>${tt.save >= k.goal.amount ? '<p class="why">Goal reached! 🎉</p>' : ''}</div>` : '';
     const mine = state.chores.filter(c => (c.kids || []).includes(k.id));
     const hist = state.money.filter(m => m.kid === k.id).sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 6);
     app.innerHTML = `<div class="top"><button class="btn slim" data-back aria-label="Back">${BACK}</button><button class="btn slim" data-editkid="${k.id}">Edit</button></div>
       <div class="bento"><div class="kidhead" style="background:${kidColor(k)};color:${inkOn(k)}">${av(k, 'lg')}<div style="flex:1"><h1>${esc(k.name)}</h1><div class="meta">${planText(k)}</div></div>${ring(w.due ? w.done / w.due : 1)}</div>
       <div class="stat"><div class="pill"><div class="k">Owed now</div><div class="v"><span class="hlt">${M(tt.owed)}</span></div><div class="l">${tt.owed < 0 ? 'paid ahead' : 'earned, not paid yet'}</div></div>
-        <div class="pill"><div class="k">This week</div><div class="v">${M(w.total)}</div><div class="l">${w.done}/${w.due} done · base ${baseTxt}</div></div></div>
+        <div class="pill"><div class="k">This week</div><div class="v">${M(w.total)}</div><div class="l">${w.done} of ${w.due} chores done${baseTxt ? ` · ${baseTxt}` : ''}</div></div></div>
       ${tt.owed > 0 ? `<button class="btn primary" data-pay="${k.id}">Pay ${esc(k.name)} ${M(tt.owed)}</button>` : ''}
-      <div class="jars"><div class="jar save"><span>Save</span><b>${M(tt.save)}</b></div><div class="jar spend"><span>Spend</span><b>${M(tt.spend)}</b></div><div class="jar give"><span>♥ Give</span><b>${M(tt.give)}</b></div></div>
+      <div class="jars"><div class="jar save"><span>Save</span><b>${M(tt.save)}</b></div><div class="jar spend"><span>Spend</span><b>${M(tt.spend)}</b></div><div class="jar give"><span>♥ Share</span><b>${M(tt.give)}</b></div></div>
       ${goal}
       ${consistencyBlock(k, t)}
-      <div class="acts"><button data-money="bonus" data-kid="${k.id}"><span>⭐</span>Bonus</button><button data-money="deduct" data-kid="${k.id}"><span>➖</span>Deduct</button><button data-money="spent" data-kid="${k.id}"><span>🛍️</span>Spent</button><button data-handto="${k.id}"><span>📱</span>Hand over</button></div></div>
-      <div class="sec">This week<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">${M(w.chores)} chores${w.jobs ? ` · ${M(w.jobs)} jobs` : ''}${w.bonus ? ` · ${M(w.bonus)} bonus` : ''}</span></div>
+      <div class="acts"><button data-money="bonus" data-kid="${k.id}"><span>⭐</span>Give bonus</button><button data-money="deduct" data-kid="${k.id}"><span>➖</span>Take away</button><button data-money="spent" data-kid="${k.id}"><span>🛍️</span>They spent</button><button data-handto="${k.id}"><span>📱</span>Hand over</button></div></div>
+      <div class="sec">This week<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">${M(w.chores)} from chores${w.jobs ? ` · ${M(w.jobs)} bonus chores` : ''}${w.bonus ? ` · ${M(w.bonus)} bonus` : ''}</span></div>
       <div class="card">${mine.map(c => { const l = w.lines.find(x => x.chore === c.id); return `<div class="crow tap" data-chore="${c.id}"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${c.who === 'rotate' ? (E.rotationKid(state, c, w.ws) === k.id ? 'Their turn this week · ' : 'Not their turn this week · ') : ''}${c.times ? `${c.times}× a week` : (c.days || []).length === 7 ? 'Every day' : (c.days || []).map(d => DAYS[d]).join(' ')}</small></span><span class="muted">${l ? `${l.done}/${l.due}` : ''}</span></div>`; }).join('') || '<div class="empty">No chores yet</div>'}</div>
-      <div class="sec">Money</div><div class="card">${hist.map(mrow).join('') || '<div class="empty">Nothing yet</div>'}</div>`;
+      <div class="sec">Money history</div><div class="card">${hist.map(mrow).join('') || '<div class="empty">Nothing yet</div>'}</div>`;
   }
 
   function consistencyBlock(k, t) {
@@ -155,9 +161,9 @@
       const lab = `${+w.ws.slice(5, 7)}/${+w.ws.slice(8, 10)}`;
       return `<div class="cb${hit ? ' hit' : ''}${w.finished ? '' : ' now'}" title="${lab}: ${w.pct == null ? 'nothing due' : Math.round(p * 100) + '%'}"><i style="height:max(4px, calc(${p.toFixed(4)} * (100% - 18px)))"></i><span>${w.finished ? lab : 'now'}</span></div>`;
     }).join('');
-    const msg = c.run >= 2 ? `<b>${c.run} weeks in a row</b> at ${c.target}%+. A bonus?` : c.run === 1 ? `Last week hit ${c.target}%+.` : `Aiming for ${c.target}%+ each week.`;
-    return `<div class="sec">Consistency<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">best run ${c.best} wk${c.best === 1 ? '' : 's'}</span></div>
-      <div class="card cons"><div class="tlabel">Consistency · best run ${c.best} wk${c.best === 1 ? '' : 's'}</div><div class="cbars" role="img" aria-label="Share of chores done each week for the last ${c.weeks.length} weeks, target ${c.target}%. ${c.run} weeks in a row at target.">${bars}<b class="tline" style="bottom:calc(18px + ${c.target}% * (100% - 18px) / 100%)"></b></div>
+    const msg = c.run >= 2 ? `<b>${c.run} good weeks in a row!</b> (${c.target}% or more of their chores). Worth a bonus?` : c.run === 1 ? `Last week was a good week (${c.target}% or more done).` : `A good week = ${c.target}% or more of their chores done.`;
+    return `<div class="sec">How they're doing<span class="muted" style="text-transform:none;letter-spacing:0;font-weight:600">best: ${c.best} good week${c.best === 1 ? '' : 's'} in a row</span></div>
+      <div class="card cons"><div class="tlabel">How they're doing · best ${c.best} in a row</div><div class="cbars" role="img" aria-label="Chores done each week for the last ${c.weeks.length} weeks. A good week is ${c.target}% or more. ${c.run} good weeks in a row.">${bars}<b class="tline" style="bottom:calc(18px + ${c.target}% * (100% - 18px) / 100%)"></b></div>
       <div class="consrow"><span>${msg}</span>${c.run >= 2 ? `<button class="btn primary slim" data-money="bonus" data-kid="${k.id}">Give a bonus</button>` : ''}</div></div>`;
   }
 
@@ -185,11 +191,14 @@
       const due = E.dueToday(state, k.id, t);
       el.innerHTML = `<div class="hint">Hi ${esc(k.name)}! Tap what you've done today.</div><h1>Today's jobs</h1>
         <div class="list">${due.map(x => { const c = C(x.chore), st = x.status || ''; return `<button class="kbig ${st ? 'done' : ''}" data-ktick="${c.id}"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}${st === 'wait' ? '<br><small style="font-size:14px;font-weight:600">Waiting for a grown-up to OK it</small>' : ''}</span><span class="tick ${st}">${st === 'wait' ? CLOCK : CHECK}</span></button>`; }).join('') || '<div class="kbig">All done for today! 🎉</div>'}</div>
+        ${(state.extras || []).filter(x => (x.status === 'open' && (!x.kid || x.kid === k.id)) || (x.status === 'wait' && x.kid === k.id)).map(x => `<button class="kbig" data-kx="${x.id}"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<br><small style="font-size:14px;font-weight:600">${x.status === 'wait' ? 'Waiting for a grown-up to OK it' : `Bonus: +${M(x.pay)}`}</small></span><span class="tick ${x.status === 'wait' ? 'wait' : ''}">${x.status === 'wait' ? CLOCK : CHECK}</span></button>`).join('')}
         <button class="give" data-kdone>Done, give it back</button>`;
     };
     const el = document.createElement('aside'); el.className = 'kidmode'; el.setAttribute('aria-label', `${k.name}'s jobs`); el.style.setProperty('--kc', kidColor(k)); el.style.setProperty('--kci', inkOn(k));
     document.body.appendChild(el); draw();
     el.onclick = async e => {
+      const bx = e.target.closest('[data-kx]');
+      if (bx) { const x = state.extras.find(j => j.id === bx.dataset.kx); if (x && x.status === 'open') { state = { ...state, extras: state.extras.map(j => j.id === x.id ? { ...j, kid: k.id, status: state.settings.needOk ? 'wait' : 'ok', by: 'kid', done: t } : j) }; await S.save(state); draw(); } return; }
       const b = e.target.closest('[data-ktick]');
       if (b) { state = setTick(b.dataset.ktick, k.id, t, 'kid'); await S.save(state); draw(); const ch = document.createElement('div'); ch.className = 'cheer'; ch.textContent = ['🎉', '⭐', '👏', '🌟'][Math.floor(Math.random() * 4)]; document.body.appendChild(ch); requestAnimationFrame(() => ch.classList.add('on')); setTimeout(() => ch.remove(), 700); return; }
       if (e.target.closest('[data-kdone]')) {
@@ -202,8 +211,8 @@
   // ---------- sheets ----------
   function paySheet(kidId) {
     const k = K(kidId), owed = E.totals(state, k.id, today()).owed;
-    openSheet(`<div class="sheethead"><h2>Pay ${esc(k.name)}</h2></div><div class="sbody"><div class="big-amt">${M(owed)}</div><p class="note" style="text-align:center">Everything ${esc(k.name)} has earned and not been paid yet.</p>
-      <div class="field"><label for="pamt">Paying a different amount?</label><input id="pamt" inputmode="decimal" placeholder="${(owed / 100).toFixed(2)}"><p class="why">Pay less and the rest stays owed. Pay more and the extra comes off next week.</p></div></div>
+    openSheet(`<div class="sheethead"><h2>Pay ${esc(k.name)}</h2></div><div class="sbody"><div class="big-amt">${M(owed)}</div><p class="note" style="text-align:center">What ${esc(k.name)} has earned that you haven't paid yet.</p>
+      <div class="field"><label for="pamt">Paying a different amount? (optional)</label><input id="pamt" inputmode="decimal" placeholder="${(owed / 100).toFixed(2)}"><p class="why">Pay less and you still owe the rest. Pay more and the extra comes off next time.</p></div></div>
       <div class="sticky"><button class="btn primary" id="pgo">Paid ${M(owed)}</button></div>`, sh => {
       const inp = sh.querySelector('#pamt'), go = sh.querySelector('#pgo');
       inp.oninput = () => { const v = parseMoney(inp.value); go.textContent = `Paid ${M(v == null ? owed : v)}`; };
@@ -213,24 +222,28 @@
   }
 
   function reviewSheet(kidId) {
-    const k = K(kidId), w = state.ticks.filter(t => t.kid === k.id && t.status === 'wait');
-    openSheet(`<div class="sheethead"><h2>${esc(k.name)}'s ticks</h2><p class="note">OK the ones they really did. "Not done" doesn't pay.</p></div><div class="sbody"><div class="card">${w.map(t => { const c = C(t.chore); return `<div class="crow"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${dayLabel(t.date)}</small></span><button class="btn slim" data-no="${t.chore}|${t.date}">Not done</button><button class="btn primary slim" data-ok="${t.chore}|${t.date}">OK</button></div>`; }).join('')}</div></div>`, sh => {
+    const k = K(kidId), w = state.ticks.filter(t => t.kid === k.id && t.status === 'wait'), wx = (state.extras || []).filter(x => x.kid === k.id && x.status === 'wait');
+    openSheet(`<div class="sheethead"><h2>${esc(k.name)} says these are done</h2><p class="note">OK the ones they really did. "Not done" doesn't count.</p></div><div class="sbody"><div class="card">${w.map(t => { const c = C(t.chore); return `<div class="crow"><span class="ic">${c.icon || '⭐'}</span><span class="nm">${esc(c.name)}<small>${dayLabel(t.date)}</small></span><button class="btn slim" data-no="${t.chore}|${t.date}">Not done</button><button class="btn primary slim" data-ok="${t.chore}|${t.date}">OK</button></div>`; }).join('')}${wx.map(x => `<div class="crow"><span class="ic">⭐</span><span class="nm">${esc(x.name)}<small>Bonus chore · +${M(x.pay)}</small></span><button class="btn slim" data-xno="${x.id}">Not done</button><button class="btn primary slim" data-xok="${x.id}">OK</button></div>`).join('')}</div></div>`, sh => {
       sh.onclick = e => {
+        const bx = e.target.closest('[data-xok],[data-xno]');
+        if (bx) { const id = bx.dataset.xok || bx.dataset.xno, ok = !!bx.dataset.xok;
+          commit({ ...state, extras: state.extras.map(x => x.id === id ? (ok ? { ...x, status: 'ok' } : { ...x, status: 'open', kid: x.assigned || null, done: null }) : x) });
+          if (!state.ticks.some(t => t.kid === k.id && t.status === 'wait') && !state.extras.some(x => x.kid === k.id && x.status === 'wait')) closeSheet(); else reviewSheet(kidId); return; }
         const b = e.target.closest('[data-ok],[data-no]'); if (!b) return;
         const [ch, d] = (b.dataset.ok || b.dataset.no).split('|'), st = b.dataset.ok ? 'ok' : 'no';
         commit({ ...state, ticks: state.ticks.map(t => t.kid === k.id && t.chore === ch && t.date === d ? { ...t, status: st } : t) });
-        if (!state.ticks.some(t => t.kid === k.id && t.status === 'wait')) closeSheet(); else reviewSheet(kidId);
+        if (!state.ticks.some(t => t.kid === k.id && t.status === 'wait') && !state.extras.some(x => x.kid === k.id && x.status === 'wait')) closeSheet(); else reviewSheet(kidId);
       };
     });
   }
 
   function moneySheet(kind, kidId) {
     const k = K(kidId);
-    const title = { bonus: 'Bonus', deduct: 'Deduct', spent: 'Spent from a jar' }[kind];
+    const title = { bonus: 'Give a bonus', deduct: 'Take money away', spent: 'They spent some money' }[kind];
     openSheet(`<div class="sheethead"><h2>${title} · ${esc(k.name)}</h2></div><div class="sbody">
-      ${kind === 'spent' ? `<div class="field"><label>From</label><div class="opts"><button class="chip on" data-jar="spentSpend">Spend</button><button class="chip" data-jar="spentSave">Save</button><button class="chip" data-jar="gave">Give</button></div></div>` : ''}
+      ${kind === 'spent' ? `<div class="field"><label>Which jar did it come out of?</label><div class="opts"><button class="chip on" data-jar="spentSpend">Spend</button><button class="chip" data-jar="spentSave">Save</button><button class="chip" data-jar="gave">Share (gave it away)</button></div></div>` : ''}
       <div class="field"><label for="mamt">Amount</label><input id="mamt" inputmode="decimal" placeholder="${cur()}0.00"></div>
-      <div class="field"><label for="mnote">What for</label><input id="mnote" placeholder="${kind === 'bonus' ? 'Great week' : kind === 'deduct' ? 'Left bike out' : 'Comic book'}"></div></div>
+      <div class="field"><label for="mnote">What for (optional)</label><input id="mnote" placeholder="${kind === 'bonus' ? 'Great week' : kind === 'deduct' ? 'Left bike out' : 'Comic book'}"></div></div>
       <div class="sticky"><button class="btn primary" id="mgo">Save</button></div>`, sh => {
       let type = kind === 'spent' ? 'spentSpend' : kind;
       sh.querySelectorAll('[data-jar]').forEach(b => b.onclick = () => { type = b.dataset.jar; sh.querySelectorAll('[data-jar]').forEach(x => x.classList.toggle('on', x === b)); });
@@ -243,7 +256,7 @@
   }
 
   function addSheet() {
-    openSheet(`<h2>Add</h2><div class="card"><div class="row tap" data-a="chore">🧹 <b style="flex:1">A chore</b></div><div class="row tap" data-a="job">⭐ <b style="flex:1">An extra job (paid once)</b></div><div class="row tap" data-a="kid">🧒 <b style="flex:1">A kid</b></div></div>`, sh => {
+    openSheet(`<h2>Add</h2><div class="card"><div class="row tap" data-a="chore">🧹 <b style="flex:1">A chore</b></div><div class="row tap" data-a="job">⭐ <b style="flex:1">A bonus chore<br><small class="muted">A one-off job that pays extra, like washing the car</small></b></div><div class="row tap" data-a="kid">🧒 <b style="flex:1">A kid</b></div></div>`, sh => {
       sh.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; closeSheet(); ({ chore: () => choreSheet(null), job: jobSheet, kid: () => kidSheet(null) })[b.dataset.a](); };
     });
   }
@@ -255,15 +268,23 @@
       <div class="field"><label for="cn">Chore</label><input id="cn" value="${esc(c.name)}" placeholder="Make bed"></div>
       <div class="field"><label>Icon</label><div class="opts" id="ci">${ICONS.map(i => `<button class="chip ${i === c.icon ? 'on' : ''}" data-icon="${i}">${i}</button>`).join('')}</div></div>
       <div class="field"><label>Who</label><div class="opts" id="ck">${state.kids.map(k => `<button class="chip ${c.kids.includes(k.id) ? 'on' : ''}" data-k="${k.id}">${esc(k.name)}</button>`).join('')}</div>
-        <div class="seg" id="cw"><button class="${c.who !== 'rotate' ? 'on' : ''}" data-w="each">Each does it</button><button class="${c.who === 'rotate' ? 'on' : ''}" data-w="rotate">Take turns weekly</button></div></div>
-      <div class="field"><label>When</label><div class="seg" id="cm"><button class="${mode === 'days' ? 'on' : ''}" data-m="days">On set days</button><button class="${mode === 'times' ? 'on' : ''}" data-m="times">Times a week</button></div>
+        <div class="seg" id="cw"><button class="${c.who !== 'rotate' ? 'on' : ''}" data-w="each">Each kid does it</button><button class="${c.who === 'rotate' ? 'on' : ''}" data-w="rotate">They take turns each week</button></div></div>
+      <div class="field"><label>When</label><div class="seg" id="cm"><button class="${mode === 'days' ? 'on' : ''}" data-m="days">On these days</button><button class="${mode === 'times' ? 'on' : ''}" data-m="times">A few times a week</button></div>
         <div id="cdays" class="daypick" ${mode === 'times' ? 'hidden' : ''}>${DAYS.map((d, i) => `<button class="${(c.days || []).includes(i) ? 'on' : ''}" data-day="${i}">${d.slice(0, 2)}</button>`).join('')}</div>
-        <div id="ctimes" ${mode === 'days' ? 'hidden' : ''}><input id="ct" aria-label="Times a week" inputmode="numeric" value="${c.times || 2}" style="width:100px"> <span class="muted">times, any days</span></div></div>
-      <div class="field"><label for="cp">Pay each time</label><input id="cp" inputmode="decimal" value="${(E.rateOn(c, today()) / 100).toFixed(2)}"><p class="why">0 = it only counts toward the weekly base. Changing pay starts today; past weeks keep the old rate.</p></div>
-      ${id ? '<button class="btn danger" id="cdel">Stop this chore from today</button>' : ''}</div>
+        <div id="ctimes" ${mode === 'days' ? 'hidden' : ''}><input id="ct" aria-label="Times a week" inputmode="numeric" value="${c.times || 2}" style="width:100px"> <span class="muted">times a week, any day</span></div></div>
+      <div class="field" id="cpf"><label for="cp">Money each time it's done</label><input id="cp" inputmode="decimal" value="${E.rateOn(c, today()) ? (E.rateOn(c, today()) / 100).toFixed(2) : ''}" placeholder="${cur()}0.00"><p class="why" id="cpw"></p></div>
+      <p class="note" id="cpn" hidden></p>
+      ${id ? '<button class="btn danger" id="cdel">Stop this chore (keeps the money already earned)</button>' : ''}</div>
       <div class="sticky"><button class="btn primary" id="cgo">Save</button></div>`, sh => {
       sh.querySelectorAll('[data-icon]').forEach(b => b.onclick = () => { draft.icon = b.dataset.icon; sh.querySelectorAll('[data-icon]').forEach(x => x.classList.toggle('on', x === b)); });
-      sh.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { b.classList.toggle('on'); draft.kids = [...sh.querySelectorAll('[data-k].on')].map(x => x.dataset.k); });
+      const payShow = () => {   // only kids paid per chore earn money from a chore; allowance-only kids just track it
+        const sel = draft.kids.map(K).filter(Boolean), paid = sel.filter(x => x.plan !== 'base'), allow = sel.filter(x => x.plan === 'base');
+        sh.querySelector('#cpf').hidden = sel.length > 0 && !paid.length;
+        sh.querySelector('#cpw').textContent = allow.length && paid.length ? `Only ${paid.map(x => x.name).join(' & ')} earn this. For ${allow.map(x => x.name).join(' & ')} it counts toward their allowance.` : 'Leave blank if it\'s just a job with no money.';
+        const n = sh.querySelector('#cpn'); n.hidden = !(sel.length && !paid.length); n.textContent = `${allow.map(x => x.name).join(' & ')} ${allow.length > 1 ? 'get' : 'gets'} a set allowance, so this chore has no price. It counts toward the allowance.`;
+      };
+      sh.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { b.classList.toggle('on'); draft.kids = [...sh.querySelectorAll('[data-k].on')].map(x => x.dataset.k); payShow(); });
+      payShow();
       sh.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { draft.who = b.dataset.w; sh.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === b)); });
       sh.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; sh.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); sh.querySelector('#cdays').hidden = mode !== 'days'; sh.querySelector('#ctimes').hidden = mode !== 'times'; });
       sh.querySelectorAll('[data-day]').forEach(b => b.onclick = () => b.classList.toggle('on'));
@@ -281,45 +302,55 @@
   }
 
   function jobSheet() {
-    openSheet(`<div class="sheethead"><h2>Extra job</h2><p class="note">A one-off paid job. It locks to whoever claims it, so it's only paid once.</p></div><div class="sbody">
-      <div class="field"><label for="jn">Job</label><input id="jn" placeholder="Wash the car"></div><div class="field"><label for="jp">Pays</label><input id="jp" inputmode="decimal" placeholder="${cur()}5.00"></div></div>
-      <div class="sticky"><button class="btn primary" id="jgo">Add job</button></div>`, sh => {
+    let who = null;
+    openSheet(`<div class="sheethead"><h2>Bonus chore</h2><p class="note">A one-off job that pays extra this week, like washing the car. It's paid once, to whoever does it.</p></div><div class="sbody">
+      <div class="field"><label for="jn">The job</label><input id="jn" placeholder="Wash the car"></div><div class="field"><label for="jp">Bonus</label><input id="jp" inputmode="decimal" placeholder="${cur()}5.00"></div>
+      <div class="field"><label>Who can do it?</label><div class="opts" id="jw"><button class="chip on" data-jw="">Whoever does it first</button>${state.kids.map(k => `<button class="chip" data-jw="${k.id}">${esc(k.name)}</button>`).join('')}</div></div></div>
+      <div class="sticky"><button class="btn primary" id="jgo">Add bonus chore</button></div>`, sh => {
+      sh.querySelectorAll('[data-jw]').forEach(b => b.onclick = () => { who = b.dataset.jw || null; sh.querySelectorAll('[data-jw]').forEach(x => x.classList.toggle('on', x === b)); });
       sh.querySelector('#jgo').onclick = () => { const n = sh.querySelector('#jn').value.trim(), p = parseMoney(sh.querySelector('#jp').value); if (!n || !(p > 0)) return; closeSheet();
-        commit({ ...state, extras: [...state.extras, { id: uid(), name: n, pay: p, kid: null, status: 'open', added: today() }] }, `Added "${n}"`); };
+        commit({ ...state, extras: [...state.extras, { id: uid(), name: n, pay: p, kid: who, assigned: who, status: 'open', added: today() }] }, `Added bonus chore "${n}"`); };
     });
   }
 
   function claimSheet(jobId) {
     const x = state.extras.find(j => j.id === jobId);
-    openSheet(`<h2>${esc(x.name)} · ${M(x.pay)}</h2><p class="note">Who did it? It's paid once, to them.</p><div class="card">${state.kids.map(k => `<div class="row tap" data-c="${k.id}">${av(k)}<b style="flex:1">${esc(k.name)}</b></div>`).join('')}</div>`, sh => {
+    if (x.kid) return commit({ ...state, extras: state.extras.map(j => j.id === jobId ? { ...j, status: 'ok', done: today(), by: 'parent' } : j) }, `${K(x.kid).name} did "${x.name}": +${M(x.pay)}`);
+    openSheet(`<h2>${esc(x.name)} · +${M(x.pay)}</h2><p class="note">Who did it? The bonus goes to them.</p><div class="card">${state.kids.map(k => `<div class="row tap" data-c="${k.id}">${av(k)}<b style="flex:1">${esc(k.name)}</b></div>`).join('')}</div>`, sh => {
       sh.onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; closeSheet();
-        commit({ ...state, extras: state.extras.map(j => j.id === jobId ? { ...j, kid: b.dataset.c, status: 'ok', done: today() } : j) }, `${K(b.dataset.c).name} did "${x.name}"`); };
+        commit({ ...state, extras: state.extras.map(j => j.id === jobId ? { ...j, kid: b.dataset.c, status: 'ok', done: today(), by: 'parent' } : j) }, `${K(b.dataset.c).name} did "${x.name}": +${M(x.pay)}`); };
     });
   }
 
   function kidSheet(id) {
     const k = id ? K(id) : { id: uid(), name: '', color: state.kids.length % 8, plan: 'both', base: 0, needs: 80, save: 20, give: 10, goal: { name: '', amount: 0 }, from: today() };
     let plan = k.plan;
-    openSheet(`<div class="sheethead"><h2>${id ? esc(k.name) : 'New kid'}</h2></div><div class="sbody">
+    const scale = { week: 1, '2weeks': 2, month: 52 / 12 }[E.payEvery(state)];
+    openSheet(`<div class="sheethead"><h2>${id ? esc(k.name) : 'Add a kid'}</h2></div><div class="sbody">
       <div class="field"><label for="kn">Name</label><input id="kn" value="${esc(k.name)}"></div>
-      <div class="field"><label for="ka">Age</label><input id="ka" inputmode="numeric" value="${k.age || ''}" style="width:100px"><p class="why" id="ktyp"></p></div>
-      <div class="field"><label>How they're paid</label><div class="seg" id="kp"><button data-p="base" class="${plan === 'base' ? 'on' : ''}">Weekly only</button><button data-p="chores" class="${plan === 'chores' ? 'on' : ''}">Per chore</button><button data-p="both" class="${plan === 'both' ? 'on' : ''}">Both</button></div></div>
-      <div class="field" id="kbase"><label for="kb">Weekly amount</label><input id="kb" inputmode="decimal" value="${k.base ? (k.base / 100).toFixed(2) : ''}"></div>
-      <div class="field" id="kneeds"><label for="kd">Weekly amount needs this much done (%)</label><input id="kd" inputmode="numeric" value="${k.needs}"></div>
-      <div class="field"><label for="kc">Consistency target (% of chores each week)</label><input id="kc" inputmode="numeric" value="${k.consistency || ''}" placeholder="${k.plan === 'both' && k.needs ? k.needs : 80}" style="width:120px"><p class="why">The chart on their page counts weeks in a row at this or better, handy for a bonus.</p></div>
-      <div class="field"><label>Jars: Save % and Give % (Spend gets the rest)</label><div style="display:flex;gap:8px"><input id="ks" inputmode="numeric" value="${k.save}" aria-label="Save percent"><input id="kg" inputmode="numeric" value="${k.give}" aria-label="Give percent"></div></div>
-      <div class="field"><label>Saving for (optional)</label><div style="display:flex;gap:8px"><input id="kgn" value="${esc((k.goal || {}).name || '')}" placeholder="Lego set"><input id="kga" inputmode="decimal" value="${(k.goal || {}).amount ? (k.goal.amount / 100).toFixed(2) : ''}" placeholder="${cur()}40" style="width:110px" aria-label="Goal amount"></div></div></div>
+      <div class="field"><label for="ka">Age (optional)</label><input id="ka" inputmode="numeric" value="${k.age || ''}" style="width:100px"><p class="why" id="ktyp"></p></div>
+      <div class="field"><label>How do they earn money?</label><div class="opts" id="kp"><button class="chip" data-p="base">A set allowance</button><button class="chip" data-p="chores">Paid for each chore</button><button class="chip" data-p="both">Allowance + paid chores</button></div><p class="why" id="kpw"></p></div>
+      <div class="field" id="kbase"><label for="kb">Allowance ${PER()}</label><input id="kb" inputmode="decimal" value="${k.base ? (k.base / 100).toFixed(2) : ''}" placeholder="${cur()}5.00"></div>
+      <div class="field" id="kneeds"><label for="kd">Do they need to do their chores to get it?</label><div style="display:flex;align-items:center;gap:8px"><input id="kd" inputmode="numeric" value="${k.needs}" style="width:90px" aria-label="Percent of chores needed"><span class="muted">% of their chores (0 = they always get it)</span></div></div>
+      <div class="sec">Money jars (optional)</div>
+      <p class="note">Each time they earn, some can go into Save (for something bigger) and Share (to give away, like a gift for someone or a charity). The rest is theirs to Spend.</p>
+      <div style="display:flex;gap:10px"><div class="field" style="flex:1"><label for="ks">Save %</label><input id="ks" inputmode="numeric" value="${k.save}"></div><div class="field" style="flex:1"><label for="kg">Share %</label><input id="kg" inputmode="numeric" value="${k.give}"></div></div>
+      <div class="field"><label>Saving up for something? (optional)</label><div style="display:flex;gap:8px"><input id="kgn" value="${esc((k.goal || {}).name || '')}" placeholder="Lego set" aria-label="What they're saving for"><input id="kga" inputmode="decimal" value="${(k.goal || {}).amount ? (k.goal.amount / 100).toFixed(2) : ''}" placeholder="${cur()}40" style="width:110px" aria-label="How much it costs"></div></div></div>
       <div class="sticky"><button class="btn primary" id="kgo">Save</button></div>`, sh => {
-      const show = () => { sh.querySelector('#kbase').hidden = plan === 'chores'; sh.querySelector('#kneeds').hidden = plan !== 'both'; sh.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === plan)); };
-      const typ = () => { const a = parseInt(sh.querySelector('#ka').value, 10), v = E.typicalAllowance(a); sh.querySelector('#ktyp').textContent = v ? `Typical for age ${a}: about ${M(v)} a week (US survey, 2025). Pick what works for you.` : ''; };
+      const show = () => {
+        sh.querySelector('#kbase').hidden = plan === 'chores'; sh.querySelector('#kneeds').hidden = plan !== 'both';
+        sh.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x.dataset.p === plan));
+        sh.querySelector('#kpw').textContent = { base: `The same amount ${PER()}. Chores are still on their list, but they don't have prices.`, chores: 'Each chore has its own price. No set allowance.', both: 'A set allowance, plus extra money for chores that have a price.' }[plan];
+      };
+      const typ = () => { const a = parseInt(sh.querySelector('#ka').value, 10), v = E.typicalAllowance(a); sh.querySelector('#ktyp').textContent = v ? `For age ${a}, kids get about ${M(Math.round(v * scale / 25) * 25)} ${PER()} (US survey, 2025). Pick what works for your family.` : ''; };
       sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { plan = b.dataset.p; show(); });
       sh.querySelector('#ka').oninput = typ; show(); typ();
       sh.querySelector('#kgo').onclick = () => {
-        const name = sh.querySelector('#kn').value.trim(); if (!name) return;
+        const name = sh.querySelector('#kn').value.trim(); if (!name) { toast('Add a name'); return; }
         const sv = Math.max(0, +sh.querySelector('#ks').value || 0), gv = Math.max(0, +sh.querySelector('#kg').value || 0);
-        if (sv + gv > 100) { toast('Save + Give can be 100% at most'); return; }
+        if (sv + gv > 100) { toast('Save + Share can add up to 100% at most'); return; }
         const next = { ...k, name, age: parseInt(sh.querySelector('#ka').value, 10) || null, plan, base: plan === 'chores' ? 0 : (parseMoney(sh.querySelector('#kb').value) || 0),
-          needs: Math.max(0, Math.min(100, +sh.querySelector('#kd').value || 0)), consistency: Math.max(0, Math.min(100, parseInt(sh.querySelector('#kc').value, 10) || 0)) || null, save: sv, give: gv, goal: { name: sh.querySelector('#kgn').value.trim(), amount: parseMoney(sh.querySelector('#kga').value) || 0 } };
+          needs: plan === 'both' ? Math.max(0, Math.min(100, +sh.querySelector('#kd').value || 0)) : 0, save: sv, give: gv, goal: { name: sh.querySelector('#kgn').value.trim(), amount: parseMoney(sh.querySelector('#kga').value) || 0 } };
         closeSheet(); commit({ ...state, kids: id ? state.kids.map(x => x.id === id ? next : x) : [...state.kids, next] }, id ? 'Saved' : `Added ${name}`);
       };
     });
@@ -330,19 +361,23 @@
     const st = state.settings, curSkin = document.documentElement.dataset.skin;
     openSheet(`<div class="sheethead"><h2>Settings</h2></div><div class="sbody">
       <div class="field"><label>Week starts</label><div class="seg" id="sws"><button data-ws="0" class="${st.weekStart === 0 ? 'on' : ''}">Sunday</button><button data-ws="1" class="${st.weekStart === 1 ? 'on' : ''}">Monday</button></div></div>
-      <div class="field"><label>Payday</label><div class="daypick">${DAYS.map((d, i) => `<button class="${st.payday === i ? 'on' : ''}" data-pd="${i}">${d.slice(0, 2)}</button>`).join('')}</div></div>
-      <div class="field"><label>Kid ticks need my OK</label><div class="seg"><button data-ok="1" class="${st.needOk ? 'on' : ''}">Yes</button><button data-ok="0" class="${!st.needOk ? 'on' : ''}">No</button></div><p class="why">Stops chores being ticked that weren't done.</p></div>
-      <div class="field"><label for="spin">Grown-up PIN to leave kid mode (optional)</label><input id="spin" inputmode="numeric" maxlength="4" value="${esc(st.pin || '')}" style="width:120px"></div>
+      <div class="field"><label>How often do you pay?</label><div class="seg"><button data-pe="week" class="${E.payEvery(state) === 'week' ? 'on' : ''}">Every week</button><button data-pe="2weeks" class="${E.payEvery(state) === '2weeks' ? 'on' : ''}">Every 2 weeks</button><button data-pe="month" class="${E.payEvery(state) === 'month' ? 'on' : ''}">Monthly</button></div></div>
+      ${E.payEvery(state) === 'week' ? `<div class="field"><label>Payday</label><div class="daypick">${DAYS.map((d, i) => `<button class="${st.payday === i ? 'on' : ''}" data-pd="${i}">${d.slice(0, 2)}</button>`).join('')}</div></div>` : ''}
+      ${E.payEvery(state) === '2weeks' ? `<div class="field"><label for="pst">Next payday</label><input id="pst" type="date" value="${E.periodOf(state, today()).end}"><p class="why">Then every 2 weeks after that.</p></div>` : ''}
+      ${E.payEvery(state) === 'month' ? '<p class="why">Payday is the last day of each month.</p>' : ''}
+      <div class="field"><label>When kids tick their own chores</label><div class="seg"><button data-ok="1" class="${st.needOk ? 'on' : ''}">I check them first</button><button data-ok="0" class="${!st.needOk ? 'on' : ''}">They count right away</button></div><p class="why">Checking first means a chore only counts once you've seen it's done.</p></div>
+      <div class="field"><label for="spin">Lock for kid mode (optional)</label><input id="spin" inputmode="numeric" maxlength="4" value="${esc(st.pin || '')}" placeholder="4 numbers" style="width:140px"><p class="why">Pick any 4 numbers, like a phone passcode. When you hand the phone to your child, they'll need it to get back to your screens, so they can't pay themselves or change things. Leave it empty for no lock.</p></div>
       <div class="field"><label>Look</label><div class="card">${LG.themes().map(k => `<div class="row tap ${k === curSkin ? 'on' : ''}" data-look="${k}"><b style="flex:1">${LOOKS[k][0]}<br><small class="muted">${LOOKS[k][1]}</small></b>${k === curSkin ? '✓' : ''}</div>`).join('')}</div></div>
       <div class="field"><label>Home layout</label><div class="seg"><button data-ui="b" class="${window.CC_UI === 'b' ? 'on' : ''}">A card per kid</button><button data-ui="a" class="${window.CC_UI === 'a' ? 'on' : ''}">One list</button></div><p class="why">Same chores and money either way. Switch any time.</p></div>
       <div class="field"><label>Light or dark</label><div class="seg"><button data-th="auto" class="${(st.theme || 'auto') === 'auto' ? 'on' : ''}">Auto</button><button data-th="light" class="${st.theme === 'light' ? 'on' : ''}">Light</button><button data-th="dark" class="${st.theme === 'dark' ? 'on' : ''}">Dark</button></div></div>
-      <div class="sec">Your data</div><p class="note">Everything stays on this phone. Save a backup now and then. To share with another parent, send them a backup: the two phones don't sync.</p>
+      <div class="sec">Your data</div><p class="note">Everything stays on this phone. Save a backup now and then. Want the other parent to see it too? Send them a backup file to open on their phone. The two phones don't update each other.</p>
       <div style="display:flex;gap:8px"><button class="btn" data-x="backup">Save backup</button><button class="btn" data-x="restore">Restore</button></div>
-      <button class="btn" data-x="csv">Export money for Excel / Sheets</button>
+      <button class="btn" data-x="csv">Money list for Excel / Google Sheets</button>
       ${st.demo ? '<button class="btn danger" data-x="clear">Clear the example family</button>' : ''}<input type="file" id="file" accept=".json,application/json" hidden></div>
       <div class="sticky"><button class="btn primary" id="sdone">Done</button></div>`, sh => {
       sh.onclick = async e => {
-        const b = e.target.closest('button[data-ws],button[data-pd],button[data-ok],button[data-th],button[data-ui],[data-look],button[data-x]'); if (!b) return;
+        const b = e.target.closest('button[data-ws],button[data-pd],button[data-pe],button[data-ok],button[data-th],button[data-ui],[data-look],button[data-x]'); if (!b) return;
+        if (b.dataset.pe) { state.settings.payEvery = b.dataset.pe; if (b.dataset.pe === '2weeks' && !state.settings.payStart) state.settings.payStart = E.weekStart(today(), state.settings.weekStart || 0); }
         if (b.dataset.ui) { window.CC_UI = b.dataset.ui; document.documentElement.setAttribute('data-ui', window.CC_UI); try { localStorage.setItem('cc-ui', window.CC_UI); } catch (err) {} }
         if (b.dataset.ws) state.settings.weekStart = +b.dataset.ws;
         if (b.dataset.pd) state.settings.payday = +b.dataset.pd;
@@ -356,6 +391,7 @@
         if (x === 'clear') { closeSheet(); return commit(upgrade({ ...S.blank(), settings: { ...state.settings, demo: false } }), 'Example family cleared'); }
         await S.save(state); closeSheet(); settingsSheet(); render();
       };
+      const pst = sh.querySelector('#pst'); if (pst) pst.onchange = async () => { if (/^\d{4}-\d\d-\d\d$/.test(pst.value)) { state.settings.payStart = E.addDays(pst.value, -13); await S.save(state); render(); } };
       sh.querySelector('#spin').onchange = async e => { state.settings.pin = e.target.value.replace(/\D/g, '').slice(0, 4); await S.save(state); };
       sh.querySelector('#file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const s = S.parseBackup(await f.text()); closeSheet(); await commit(upgrade(s), 'Backup restored'); } catch (err) { toast('That file is not a Chore Chart backup'); } };
       sh.querySelector('#sdone').onclick = () => { closeSheet(); render(); };
@@ -375,10 +411,14 @@
     const d = b.dataset;
     if (d.tick) { const was = tickOf(d.tick, d.kid, d.d); return commit(setTick(d.tick, d.kid, d.d, d.by), was ? 'Unticked' : null); }
     if (d.pay) return paySheet(d.pay);
-    if (d.okall) return commit({ ...state, ticks: state.ticks.map(t => t.kid === d.okall && t.status === 'wait' ? { ...t, status: 'ok' } : t) }, `OK'd ${K(d.okall).name}'s ticks`);
+    if (d.okall) return commit({ ...state, ticks: state.ticks.map(t => t.kid === d.okall && t.status === 'wait' ? { ...t, status: 'ok' } : t), extras: (state.extras || []).map(x => x.kid === d.okall && x.status === 'wait' ? { ...x, status: 'ok' } : x) }, `OK'd ${K(d.okall).name}'s chores`);
     if (d.review) return reviewSheet(d.review);
     if (d.handto) return kidMode(d.handto);
     if (d.claim) return claimSheet(d.claim);
+    if (d.xdone) { const x = state.extras.find(j => j.id === d.xdone); if (!x) return;
+      if (x.status === 'wait') return reviewSheet(d.kid);
+      return commit({ ...state, extras: state.extras.map(j => j.id === x.id ? { ...j, kid: d.kid, status: 'ok', done: today(), by: 'parent' } : j) }, `${K(d.kid).name} did "${x.name}": +${M(x.pay)}`); }
+    if (d.act === 'addjob') return jobSheet();
     if (d.money) return moneySheet(d.money, d.kid);
     if (d.editkid) return kidSheet(d.editkid);
     if (d.chore) return choreSheet(d.chore);
@@ -406,6 +446,8 @@
     else if (sh === 'review') reviewSheet(qp.get('kid') || state.kids[0].id);
     else if (sh === 'chore') choreSheet(qp.get('chore'));
     else if (sh === 'add') addSheet();
+    else if (sh === 'kid') kidSheet(qp.get('kid'));
+    else if (sh === 'job') jobSheet();
     else if (sh === 'settings') settingsSheet();
     if (qp.get('mode') === 'kid' && qp.get('kid')) kidMode(qp.get('kid'));
     LG.registerSW();

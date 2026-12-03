@@ -39,7 +39,8 @@
       }
     }
     const extras = [
-      { id: 'car', name: 'Wash the car', pay: 500, kid: null, status: 'open', added: E.addDays(today, -2) },
+      { id: 'car', name: 'Wash the car', pay: 500, kid: null, assigned: null, status: 'open', added: E.addDays(today, -2) },
+      { id: 'garage', name: 'Sweep the garage', pay: 300, kid: 'ava', assigned: 'ava', status: 'open', added: E.addDays(today, -1) },
       { id: 'leaves', name: 'Rake the leaves', pay: 300, kid: 'sam', status: 'ok', done: E.addDays(ws, -6) },
     ];
     const money = [];
